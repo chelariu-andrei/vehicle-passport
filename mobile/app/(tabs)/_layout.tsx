@@ -21,7 +21,12 @@ export default function TabsLayout() {
         <NativeTabs.Trigger.Label>{t('tabs.car')}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="car.fill" md="directions_car" />
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="scans">
+      <NativeTabs.Trigger name="history">
+        <NativeTabs.Trigger.Label>{t('tabs.history')}</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf="clock.arrow.circlepath" md="history" />
+      </NativeTabs.Trigger>
+      {/* Scanning is paused: no way in from the tab bar. The inbox stays a link (`/scans`) and its screens stay in the app. */}
+      <NativeTabs.Trigger name="scans" hidden>
         <NativeTabs.Trigger.Label>{t('tabs.scans')}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="doc.viewfinder" md="document_scanner" />
       </NativeTabs.Trigger>

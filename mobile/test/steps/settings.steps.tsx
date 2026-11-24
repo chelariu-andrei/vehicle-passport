@@ -12,7 +12,7 @@ import { openApp, reopenApp } from '../harness';
 setJestCucumberConfiguration({ errors: true });
 const feature = loadFeature('../../features/settings.feature', { loadRelativePath: true });
 
-const inertTabs = { '(tabs)/index': () => null, '(tabs)/scans': () => null, '(tabs)/passports': () => null };
+const inertTabs = { '(tabs)/index': () => null, '(tabs)/scans': () => null, '(tabs)/passports': () => null, '(tabs)/history': () => null };
 const owner = { id: 'owner', email: 'owner@example.com' };
 
 afterEach(() => {

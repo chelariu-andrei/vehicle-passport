@@ -104,14 +104,14 @@ test('edit: a failed upload is reported on Save and the update is kept', async (
 });
 
 test('timeline shows paperclip with count', async () => {
-  await openApp(`/vehicles/${SAMPLE_VIN}`, { seed: seedWith([anAttachment(), anAttachment()]) });
+  await openApp('/history', { seed: seedWith([anAttachment(), anAttachment()]) });
   const row = await screen.findByTestId('timeline-item');
   expect(row.props.accessibilityLabel).toContain(en.event.documents.count(2));
   expect(within(screen.getByTestId('timeline-attachments')).getByText('2')).toBeTruthy();
 });
 
 test('timeline shows no paperclip without attachments', async () => {
-  await openApp(`/vehicles/${SAMPLE_VIN}`, { seed: seedWith([]) });
+  await openApp('/history', { seed: seedWith([]) });
   await screen.findByTestId('timeline-item');
   expect(screen.queryByTestId('timeline-attachments')).toBeNull();
 });

@@ -1,7 +1,7 @@
 export { useDeadlines } from './api/useDeadlines';
 export type { DeadlineItem, DeadlinesResponse } from './api/useDeadlines';
 export { DeadlinesScreen } from './components/DeadlinesScreen';
-export { DeadlinesBell } from './components/DeadlinesBell';
+export { DeadlinesRow } from './components/DeadlinesRow';
 export { ReminderPermissionSheet } from './components/ReminderPermissionSheet';
 export { readPermission, reminderPrompt, requestPermission } from './notifications/permission';
 export type { PermissionState } from './notifications/permission';

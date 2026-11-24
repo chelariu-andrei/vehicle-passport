@@ -7,4 +7,4 @@ export { useUpdateFuelEntry } from './api/useUpdateFuelEntry';
 export { useDeleteFuelEntry } from './api/useDeleteFuelEntry';
 export { FuelFormScreen } from './components/FuelFormScreen';
 export { FuelScreen } from './components/FuelScreen';
-export { FuelCarRow } from './components/FuelCarRow';
+export { FuelCard } from './components/FuelCard';

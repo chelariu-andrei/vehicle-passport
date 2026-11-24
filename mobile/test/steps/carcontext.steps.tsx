@@ -83,8 +83,8 @@ defineFeature(feature, (test) => {
 
   test('The first car is active', ({ given, when, then, and }) => {
     given('I own a Volkswagen Golf and a Dacia Duster', () => undefined);
-    when('I open the app', async () => {
-      fake = await openApp('/', { seed: twoCars });
+    when('I open the History tab', async () => {
+      fake = await openApp('/history', { seed: twoCars });
     });
     then(/^the title is "(.*)"$/, titleIs);
     and("I see the Golf's history", async () => {
@@ -92,12 +92,12 @@ defineFeature(feature, (test) => {
     });
   });
 
-  test('Switching car changes the home screen', ({ given, when, then, and }) => {
+  test('Switching car changes the history shown', ({ given, when, then, and }) => {
     let announce: jest.SpyInstance;
     given('I own a Volkswagen Golf and a Dacia Duster', () => undefined);
-    when(/^I open the car list and choose "(.*)"$/, async () => {
+    when(/^I open the car list on the History tab and choose "(.*)"$/, async () => {
       announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined);
-      fake = await openApp('/', { seed: twoCars });
+      fake = await openApp('/history', { seed: twoCars });
       await chooseDuster();
     });
     then(/^the title is "(.*)"$/, titleIs);
@@ -113,7 +113,7 @@ defineFeature(feature, (test) => {
 
   test('The choice survives a restart', ({ given, when, then }) => {
     given('I chose the Dacia Duster', async () => {
-      fake = await openApp('/', { seed: twoCars });
+      fake = await openApp('/history', { seed: twoCars });
       await chooseDuster();
       expect(await screen.findByText('Timing belt')).toBeTruthy();
       await waitFor(async () => expect(await AsyncStorage.getItem(`activeCar:${fakeAuth.userId}`)).toBe(DUSTER_VIN));
@@ -180,8 +180,8 @@ defineFeature(feature, (test) => {
     then('the other car is active and I am told the first is no longer in my garage', async () => {
       expect(await screen.findByText(en.vehicle.gone)).toBeTruthy();
       await titleIs('Dacia Duster');
-      expect(await screen.findByText('Timing belt')).toBeTruthy();
-      expect(screen.queryByText('Brake pads')).toBeNull();
+      expect(await screen.findByText(DUSTER_VIN)).toBeTruthy();
+      expect(screen.queryByText(SAMPLE_VIN)).toBeNull();
       expect(screen).toHavePathname('/');
     });
   });
@@ -222,7 +222,7 @@ defineFeature(feature, (test) => {
       fake = await openApp('/', { seed: twoCars });
     });
     when('I open the car list', async () => {
-      expect(await screen.findByText('Brake pads')).toBeTruthy();
+      expect(await screen.findByText(SAMPLE_VIN)).toBeTruthy();
       await openCarList();
     });
     then('exactly one WebView is mounted', async () => {
@@ -233,8 +233,8 @@ defineFeature(feature, (test) => {
   });
 
   test('History is grouped by year, newest first', ({ given, then, and }) => {
-    given('the Golf has entries in 2026 and 2024', async () => {
-      fake = await openApp('/', {
+    given('the Golf has entries in 2026 and 2024 and I open the History tab', async () => {
+      fake = await openApp('/history', {
         seed: (api) => {
           api.state.vehicles.push(golf());
           api.state.events[SAMPLE_VIN] = [

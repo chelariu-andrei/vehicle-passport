@@ -9,10 +9,11 @@ import { useActiveCar } from '../api/useActiveCar';
 import { CarListSheet, plateOrVin } from './CarListSheet';
 
 /**
- * The title of the Car, Scans and Passports tabs: the active car's name with its plate (or VIN) under it. With two or
- * more cars it is a button that opens the car list; with one it is plain text; with none it reads `fallbackTitle`.
+ * The title of the Car, History and Passports tabs: the active car's name with its plate (or VIN) under it, or
+ * `subtitle` in its place (History's record count). With two or more cars it is a button that opens the car list; with
+ * one it is plain text; with none it reads `fallbackTitle`.
  */
-export function CarSwitcher({ fallbackTitle }: { fallbackTitle: string }) {
+export function CarSwitcher({ fallbackTitle, subtitle }: { fallbackTitle: string; subtitle?: string }) {
   const { status, car, cars, refetch } = useActiveCar();
   // All three tabs carry this title, so each reloads the garage on focus: a car that left the account is dropped everywhere.
   useRefetchOnFocus(refetch);
@@ -44,9 +45,15 @@ export function CarSwitcher({ fallbackTitle }: { fallbackTitle: string }) {
         </Text>
         {cars.length >= 2 ? <Icon name="down" size={20} /> : null}
       </View>
-      <Text variant="vin-sm" color="ink-muted">
-        {under}
-      </Text>
+      {subtitle === undefined ? (
+        <Text variant="vin-sm" color="ink-muted">
+          {under}
+        </Text>
+      ) : (
+        <Text variant="caption" color="ink-muted">
+          {subtitle}
+        </Text>
+      )}
     </View>
   );
 
@@ -55,7 +62,7 @@ export function CarSwitcher({ fallbackTitle }: { fallbackTitle: string }) {
     <>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${name}, ${under}. ${en.cars.switch}`}
+        accessibilityLabel={`${name}, ${under}${subtitle === undefined ? '' : `, ${subtitle}`}. ${en.cars.switch}`}
         onPress={() => setOpen(true)}
         style={{ minHeight: 48, justifyContent: 'center' }}
       >

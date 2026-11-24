@@ -6,7 +6,7 @@ import { en } from '@/shared/i18n/en';
 
 import { openApp } from './harness';
 
-const inertTabs = { '(tabs)/index': () => null, '(tabs)/scans': () => null, '(tabs)/passports': () => null };
+const inertTabs = { '(tabs)/index': () => null, '(tabs)/scans': () => null, '(tabs)/passports': () => null, '(tabs)/history': () => null };
 
 async function open(name: string) {
   await openApp('/account/acknowledgements', { routes: inertTabs });

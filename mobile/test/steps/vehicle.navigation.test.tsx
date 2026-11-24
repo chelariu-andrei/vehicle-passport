@@ -19,22 +19,21 @@ const seed = (api: Parameters<NonNullable<Parameters<typeof openApp>[1]>['seed']
   api.state.claims[SAMPLE_VIN] = [aClaim()];
 };
 
-// Those screens arrive in later tasks; stand-ins let the router resolve the pushed path.
+// Stand-ins let the router resolve the pushed path without rendering the screen.
 const stub = () => null;
-const laterRoutes = {
-  'vehicles/[vin]/events/new': stub,
-  'vehicles/[vin]/passports/new': stub,
-  'scans/new': stub,
-};
 
-test.each([
-  [en.vehicle.addEvent, `/vehicles/${SAMPLE_VIN}/events/new`],
-  [en.vehicle.scanInvoice, '/scans/new'],
-  [en.vehicle.createPassport, `/vehicles/${SAMPLE_VIN}/passports/new`],
-])('the %s action opens %s', async (action, pathname) => {
-  await openApp('/', { seed, routes: laterRoutes });
-  await fireEvent.press(await screen.findByRole('button', { name: action }));
-  await waitFor(() => expect(screen).toHavePathname(pathname));
+test('the car screen\'s one action, Add fuel, opens the add-fuel form', async () => {
+  await openApp('/', { seed, routes: { 'vehicles/[vin]/fuel/new': stub } });
+  await fireEvent.press(await screen.findByRole('button', { name: en.fuelLog.addFuel }));
+  await waitFor(() => expect(screen).toHavePathname(`/vehicles/${SAMPLE_VIN}/fuel/new`));
+});
+
+test('the car screen offers no scanning, records or passports', async () => {
+  await openApp('/', { seed });
+  await screen.findByRole('button', { name: en.fuelLog.addFuel });
+  for (const action of [en.vehicle.scanInvoice, en.scans.scanInvoice, en.vehicle.addEvent, en.vehicle.createPassport]) {
+    expect(screen.queryByRole('button', { name: action })).toBeNull();
+  }
 });
 
 test('approving from the claims screen leaves no departed-car screen to go back to', async () => {
@@ -78,7 +77,7 @@ test('approving the active car\'s claim moves the app on to the next car, with n
   expect(screen.queryByText(en.vehicle.gone)).toBeNull();
 });
 
-describe('the Fuel row', () => {
+describe('the Fuel card', () => {
   const fuelRow = () => screen.findByRole('button', { name: en.fuelLog.carRow });
   const stats = aFuelStats({
     currency: 'RON',
@@ -116,7 +115,7 @@ describe('the Fuel row', () => {
     await waitFor(async () => expect((await fuelRow()).props.accessibilityValue?.text).toBe('6.9 L/100 km'));
   });
 
-  test('shows no subtitle when the stats fail', async () => {
+  test('shows no value when the stats fail', async () => {
     const fake = await openApp('/', {
       seed: (api) => {
         seed(api);
@@ -128,10 +127,9 @@ describe('the Fuel row', () => {
     expect(row.props.accessibilityValue?.text).toBeUndefined();
   });
 
-  test('shows no subtitle before two full tanks', async () => {
-    const fake = await openApp('/', { seed });
+  test('asks for the first fill-up, never a number, when there is none', async () => {
+    await openApp('/', { seed });
     const row = await fuelRow();
-    await waitFor(() => expect(fake.callsTo('getFuelStats').length).toBeGreaterThan(0));
-    expect(row.props.accessibilityValue?.text).toBeUndefined();
+    await waitFor(() => expect(row.props.accessibilityValue?.text).toBe(en.fuelLog.card.first));
   });
 });

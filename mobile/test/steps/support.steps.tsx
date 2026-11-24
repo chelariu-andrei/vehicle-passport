@@ -10,7 +10,7 @@ import type { FakeApi } from '../fake-api';
 setJestCucumberConfiguration({ errors: true });
 const feature = loadFeature('../../features/support.feature', { loadRelativePath: true });
 
-const inertTabs = { '(tabs)/index': () => null, '(tabs)/scans': () => null, '(tabs)/passports': () => null };
+const inertTabs = { '(tabs)/index': () => null, '(tabs)/scans': () => null, '(tabs)/passports': () => null, '(tabs)/history': () => null };
 const LONG = 'The scanner keeps failing on my invoices';
 
 afterEach(() => onlineManager.setOnline(true));

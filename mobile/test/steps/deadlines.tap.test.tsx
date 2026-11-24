@@ -18,7 +18,7 @@ let listeners: ((response: Notifications.NotificationResponse) => void)[] = [];
 const deliver = (response: Notifications.NotificationResponse) => act(async () => listeners.forEach((l) => l(response)));
 
 const inert = () => null;
-const quietTabs = { '(tabs)/index': inert, '(tabs)/scans': inert, '(tabs)/passports': inert };
+const quietTabs = { '(tabs)/index': inert, '(tabs)/scans': inert, '(tabs)/passports': inert, '(tabs)/history': inert };
 const seed = (api: FakeApi) => {
   api.state.vehicles.push(aVehicle());
 };

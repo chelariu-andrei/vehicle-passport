@@ -12,7 +12,7 @@ import { PASSWORD } from './fakes/auth';
 import { openApp } from './harness';
 import { putFile } from './fakes/photos';
 
-const inertTabs = { '(tabs)/index': () => null, '(tabs)/scans': () => null, '(tabs)/passports': () => null };
+const inertTabs = { '(tabs)/index': () => null, '(tabs)/scans': () => null, '(tabs)/passports': () => null, '(tabs)/history': () => null };
 const files = File as unknown as { deleted: string[]; removed: Set<string> };
 const EXPORT = 'cache/vehicle-passport-data.json';
 const authenticate = LocalAuthentication.authenticateAsync as jest.Mock;

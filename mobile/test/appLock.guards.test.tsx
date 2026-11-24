@@ -9,7 +9,7 @@ import { en } from '@/shared/i18n/en';
 import { fakeAuth } from './fakes/auth';
 import { openApp } from './harness';
 
-const inertTabs = { '(tabs)/index': () => null, '(tabs)/scans': () => null, '(tabs)/passports': () => null };
+const inertTabs = { '(tabs)/index': () => null, '(tabs)/scans': () => null, '(tabs)/passports': () => null, '(tabs)/history': () => null };
 const authenticate = LocalAuthentication.authenticateAsync as jest.Mock;
 
 type Handler = (state: string) => void;

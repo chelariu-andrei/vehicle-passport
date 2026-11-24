@@ -1,13 +1,13 @@
 Feature: Car context
   Scenario: The first car is active
     Given I own a Volkswagen Golf and a Dacia Duster
-    When I open the app
+    When I open the History tab
     Then the title is "Volkswagen Golf"
     And I see the Golf's history
 
-  Scenario: Switching car changes the home screen
+  Scenario: Switching car changes the history shown
     Given I own a Volkswagen Golf and a Dacia Duster
-    When I open the car list and choose "Dacia Duster"
+    When I open the car list on the History tab and choose "Dacia Duster"
     Then the title is "Dacia Duster"
     And I see the Duster's history and not the Golf's
     And "Now showing Dacia Duster" is announced
@@ -50,7 +50,7 @@ Feature: Car context
     Then exactly one WebView is mounted
 
   Scenario: History is grouped by year, newest first
-    Given the Golf has entries in 2026 and 2024
+    Given the Golf has entries in 2026 and 2024 and I open the History tab
     Then I see the label "2026" above the label "2024"
     And each entry shows its evidence level
 

@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { fireEvent, screen, waitFor, within } from 'expo-router/testing-library';
+import { act, fireEvent, screen, waitFor, within } from 'expo-router/testing-library';
+import { router } from 'expo-router';
 import { defineFeature, loadFeature, setJestCucumberConfiguration } from 'jest-cucumber';
 import { StyleSheet } from 'react-native';
 
@@ -57,11 +58,58 @@ const plusDays = (days: number) => {
 };
 
 defineFeature(feature, (test) => {
-  test('The compact history opens the full timeline', ({ given, when, then }) => {
+  test('History tab', ({ given, when, then }) => {
+    const SECOND_VIN = 'WBAZZZ1JZXW000002';
+    given('I own two cars and the first has a service', () => undefined);
+    when('I open the History tab', async () => {
+      fake = await openApp('/history', {
+        seed: (api) => {
+          api.state.vehicles.push(aVehicle(), aVehicle({ vin: SECOND_VIN, make: 'BMW', model: '320d' }));
+          api.state.events[SAMPLE_VIN] = [anEvent({ details: { kind: 'SCAN', serviceName: 'Oil change' } })];
+          api.state.events[SECOND_VIN] = [anEvent({ type: 'REPAIR', details: { kind: 'SCAN', serviceName: 'New clutch' } })];
+        },
+        routes: { 'vehicles/[vin]/events/new': () => null },
+      });
+    });
+    then(/^I see the first car's records under "(.*)", with no Back button$/, async (subtitle: string) => {
+      expect(await screen.findByText('Oil change')).toBeTruthy();
+      expect(await screen.findByText(subtitle)).toBeTruthy();
+      expect(screen.getByText('Volkswagen Golf')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: en.common.back })).toBeNull();
+    });
+    when(/^I choose "(.*)"$/, async (action: string) => {
+      await press(action);
+    });
+    then('the record form opens for the first car', async () => {
+      await waitFor(() => expect(screen).toHavePathname(`/vehicles/${SAMPLE_VIN}/events/new`));
+    });
+    when('I go back and switch to the second car', async () => {
+      await act(async () => router.back());
+      await waitFor(() => expect(screen).toHavePathname('/history'));
+      await fireEvent.press(await screen.findByRole('button', { name: new RegExp(`${en.cars.switch}$`) }));
+      await fireEvent.press(await screen.findByRole('button', { name: new RegExp(`^BMW 320d`) }));
+    });
+    then("the History tab lists the second car's records", async () => {
+      expect(await screen.findByText('New clutch')).toBeTruthy();
+      await waitFor(() => expect(screen.queryByText('Oil change')).toBeNull());
+    });
+  });
+
+  test('History tab with no car', ({ given, when, then }) => {
+    given('I have no cars', () => undefined);
+    when('I open the History tab', async () => {
+      fake = await openApp('/history');
+    });
+    then(/^I see "(.*)" and "(.*)"$/, async (title: string, action: string) => {
+      expect(await screen.findByText(title)).toBeTruthy();
+      expect(screen.getByRole('button', { name: action })).toBeTruthy();
+    });
+  });
+
+  test('The old timeline link still works', ({ given, when, then }) => {
     given('a car with events', () => undefined);
-    when(/^I tap "(.*)" next to History$/, async (label: string) => {
-      fake = await openApp(carUrl, { seed: withEvents(anEvent({ details: { kind: 'SCAN', serviceName: 'Oil change' } })) });
-      await fireEvent.press(await screen.findByRole('button', { name: label }));
+    when('I open its timeline link', async () => {
+      fake = await openApp(timelineUrl, { seed: withEvents(anEvent({ details: { kind: 'SCAN', serviceName: 'Oil change' } })) });
     });
     then('the Timeline screen opens for that car', async () => {
       await waitFor(() => expect(screen).toHavePathname(timelineUrl));

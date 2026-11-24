@@ -13,7 +13,7 @@ jest.mock('@/features/legal/model/locale', () => ({ useLegalLocale: () => mockLo
 setJestCucumberConfiguration({ errors: true });
 const feature = loadFeature('../../features/legal.feature', { loadRelativePath: true });
 
-const inertTabs = { '(tabs)/index': () => null, '(tabs)/scans': () => null, '(tabs)/passports': () => null };
+const inertTabs = { '(tabs)/index': () => null, '(tabs)/scans': () => null, '(tabs)/passports': () => null, '(tabs)/history': () => null };
 
 beforeEach(() => {
   mockLocale = 'en';

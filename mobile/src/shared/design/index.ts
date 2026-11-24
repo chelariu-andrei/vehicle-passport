@@ -7,7 +7,7 @@ export { Avatar, initialsOf } from './primitives/Avatar';
 export { ActionBar } from './primitives/ActionBar';
 export { AppBar } from './primitives/AppBar';
 export { AsyncList } from './primitives/AsyncList';
-export { Button } from './primitives/Button';
+export { BUTTON_HEIGHT, Button, MIN_TOUCH } from './primitives/Button';
 export { Card } from './primitives/Card';
 export { ConfirmSheet } from './primitives/ConfirmSheet';
 export { EmptyState } from './primitives/EmptyState';

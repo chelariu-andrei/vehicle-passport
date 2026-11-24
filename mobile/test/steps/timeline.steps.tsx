@@ -48,9 +48,9 @@ const documented = () =>
     documentPresent: true,
   });
 
-/** Opens the empty Add Record form from the vehicle. */
+/** Opens the empty Add Record form from the History tab. */
 async function openForm() {
-  fake = await openApp(detailUrl, { seed: withCar });
+  fake = await openApp('/history', { seed: withCar });
   await fireEvent.press(await screen.findByRole('button', { name: en.vehicle.addEvent }));
   expect(await screen.findByLabelText(en.event.odometer)).toBeTruthy();
 }
@@ -74,9 +74,9 @@ async function saveAndConfirm() {
   await press(en.event.check.confirm);
 }
 
-/** Opens the Add Record sheet from the vehicle and fills in the numbers every record needs. */
+/** Opens the Add Record sheet from the History tab and fills in the numbers every record needs. */
 async function startAddEvent(cost: string) {
-  fake = await openApp(detailUrl, { seed: withCar });
+  fake = await openApp('/history', { seed: withCar });
   await fireEvent.press(await screen.findByRole('button', { name: en.vehicle.addEvent }));
   await fireEvent.changeText(await screen.findByLabelText(en.event.odometer), '84200');
   await fireEvent.changeText(screen.getByLabelText(en.event.cost), cost);
@@ -98,14 +98,12 @@ defineFeature(feature, (test) => {
     });
     when('I open the vehicle', async () => {
       fake = await openApp(detailUrl, { seed });
-      expect(await screen.findByText('Event 200')).toBeTruthy();
     });
-    then('all events are shown newest first', async () => {
+    then('every page is read and the car shows the newest reading', async () => {
       await waitFor(() => expect(fake.callsTo('getTimeline')).toHaveLength(3));
-      const items = screen.getAllByTestId('timeline-item');
-      expect(items).toHaveLength(201);
-      expect(within(items[0]).getByText('Event 200')).toBeTruthy();
-      expect(within(items[200]).getByText('Event 0')).toBeTruthy();
+      // Event 200 is the newest, at 1200 km.
+      const facts = await screen.findByTestId('car-facts');
+      await waitFor(() => expect(within(facts).getByText(en.garage.odometer(1200))).toBeTruthy());
     });
     and('every page was requested with order "desc"', () => {
       for (const call of fake.callsTo('getTimeline')) expect(call.path).toContain('order=desc');
@@ -137,24 +135,13 @@ defineFeature(feature, (test) => {
         anEvent({ type: 'INSURANCE', date: '2024-05-01', validFrom: '2024-05-01', validUntil: '2099-12-31' }),
       );
     });
-    when('I open the vehicle', async () => {
-      fake = await openApp(detailUrl, { seed });
+    when('I open the History tab', async () => {
+      fake = await openApp('/history', { seed });
       expect(await screen.findAllByTestId('timeline-item')).toHaveLength(2);
     });
     then('exactly one validity marker is shown', () => {
       expect(screen.getAllByText(/^Valid until /)).toHaveLength(1);
       expect(screen.getByText(en.event.validity.validUntil('31 Dec 2099'))).toBeTruthy();
-    });
-  });
-
-  test('The compact history opens the full timeline', ({ given, when, then }) => {
-    given('a car with history', () => undefined);
-    when(/^I tap "(.*)"$/, async (label: string) => {
-      fake = await openApp(detailUrl, { seed: withEvents(anEvent()) });
-      await fireEvent.press(await screen.findByRole('button', { name: label }));
-    });
-    then(/^I am on the route "(.*)"$/, async (route: string) => {
-      await waitFor(() => expect(screen).toHavePathname(route.replace('/V/', `/${SAMPLE_VIN}/`)));
     });
   });
 
@@ -222,7 +209,7 @@ defineFeature(feature, (test) => {
       expect(fake.callsTo('addEvent')[0].body).toMatchObject({ currency });
     });
     and(/^the new entry shows evidence "(.*)"$/, async (word: string) => {
-      await waitFor(() => expect(screen).toHavePathname('/'));
+      await waitFor(() => expect(screen).toHavePathname('/history'));
       // The entry's own row; the odometer in the facts shows the same badge.
       expect(within(await screen.findByTestId('timeline-item')).getByLabelText(en.evidence.a11y(word))).toBeTruthy();
     });
@@ -419,7 +406,7 @@ defineFeature(feature, (test) => {
       expect(fake.state.attachments[fake.state.events[SAMPLE_VIN][0].id][0].contentType).toBe('application/pdf');
     });
     and(/^the entry shows 1 document and evidence "(.*)"$/, async (word: string) => {
-      await waitFor(() => expect(screen).toHavePathname('/'));
+      await waitFor(() => expect(screen).toHavePathname('/history'));
       const item = await screen.findByTestId('timeline-item');
       await waitFor(() => expect(within(item).getByTestId('timeline-attachments')).toBeTruthy());
       expect(within(item).getByLabelText(en.evidence.a11y(word))).toBeTruthy();

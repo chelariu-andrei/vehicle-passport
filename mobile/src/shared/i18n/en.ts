@@ -11,6 +11,7 @@ const KIND = {
 export const en = {
   tabs: {
     car: 'Car',
+    history: 'History',
     scans: 'Scans',
     passports: 'Passports',
     account: 'Account',
@@ -373,6 +374,8 @@ export const en = {
     moreTypes: (n: number) => `+${n}`,
     summaryFailed: "The summary couldn't be loaded.",
     loadingMore: 'Loading more records',
+    /** Under the car's name in the History tab's header. */
+    tabSubtitle: (n: number) => `History · ${n === 1 ? '1 record' : `${n} records`}`,
     loadMoreFailed: "Couldn't load more records",
   },
   claims: {
@@ -425,6 +428,7 @@ export const en = {
     doneTitle: (name: string) => `${name} is in your garage`,
     doneBody: 'Now give it a history. Add its last service or fill-up.',
     firstService: 'Add first service',
+    seeCar: 'See my car',
     body: {
       HATCHBACK: 'Hatchback',
       SEDAN: 'Sedan',
@@ -608,6 +612,7 @@ export const en = {
     title: 'Fuel',
     carRow: 'Fuel',
     add: 'Add fill-up',
+    addFuel: 'Add fuel',
     edit: 'Edit fill-up',
     periods: { '3m': '3 mo', '6m': '6 mo', '12m': '12 mo', all: 'All' },
     type: { PETROL: 'Petrol', DIESEL: 'Diesel', LPG: 'LPG', ELECTRIC: 'Electric' },
@@ -684,6 +689,15 @@ export const en = {
       historyEmpty: 'No fill-ups in the history yet.',
     },
     empty: { title: 'No fill-ups yet', body: 'Add your first fill-up. It takes 10 seconds.' },
+    /** The Fuel card on the Car screen. */
+    card: {
+      costPeriod: (rate: string) => `${rate} · 6 months`,
+      withType: (value: string, type: string) => `${value} · ${type}`,
+      less: (amount: string) => `${amount} less than the 6 months before`,
+      more: (amount: string) => `${amount} more than the 6 months before`,
+      first: 'Log your first fill-up',
+      bars: 'Last six tanks',
+    },
     loadError: "We couldn't load your fuel data",
   },
   deadlines: {
@@ -696,6 +710,14 @@ export const en = {
     add: 'Add',
     optionalAdd: 'Optional · Add',
     bellLabel: 'Document status',
+    /** The Deadlines row on the Car screen: the most urgent document, or none. */
+    row: {
+      label: 'Deadlines',
+      inDays: (label: string, days: number) => (days === 1 ? `${label} in 1 day` : `${label} in ${days} days`),
+      today: (label: string) => `${label} today`,
+      expired: (label: string) => `${label} expired`,
+      allClear: 'All up to date',
+    },
     bellValue: (count: number) =>
       count === 0 ? 'All documents in order' : count === 1 ? '1 document needs attention' : `${count} documents need attention`,
     footerOn: (days: number[]) => {

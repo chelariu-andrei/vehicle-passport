@@ -47,10 +47,11 @@ Feature: The car's look
     Then I stay on step three with "Something went wrong. Try again."
     And "Skip for now" still shows "… is in your garage"
 
-  Scenario: Add first service scans for this car
+  Scenario: The last step opens the new car, not scanning
     Given I am on the last screen
-    When I choose "Add first service"
-    Then the capture screen opens for the new car's VIN
+    Then nothing on it offers scanning
+    When I choose "See my car"
+    Then the Car tab shows the new car
 
   Scenario: Later lands on the Car tab
     When I choose "Later" on the last screen

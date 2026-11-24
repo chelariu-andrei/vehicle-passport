@@ -18,7 +18,7 @@ setJestCucumberConfiguration({ errors: true });
 const feature = loadFeature('../../features/account.feature', { loadRelativePath: true });
 
 /* These scenarios are about Account: inert neighbours keep the Garage's and Scans' requests out. */
-const inertTabs = { '(tabs)/index': () => null, '(tabs)/scans': () => null, '(tabs)/passports': () => null };
+const inertTabs = { '(tabs)/index': () => null, '(tabs)/scans': () => null, '(tabs)/passports': () => null, '(tabs)/history': () => null };
 const owner = { id: 'owner', email: 'owner@example.com' };
 
 defineFeature(feature, (test) => {

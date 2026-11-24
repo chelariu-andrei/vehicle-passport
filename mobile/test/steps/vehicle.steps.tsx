@@ -168,9 +168,10 @@ defineFeature(feature, (test) => {
     when('I open a vehicle', async () => {
       fake = await openApp(HOME, { seed: withCar });
     });
-    then('I see its name and history', async () => {
+    then('I see its name, its Fuel card and its Deadlines row', async () => {
       expect(await screen.findByText(CAR)).toBeTruthy();
-      expect(screen.getByRole('header', { name: en.vehicle.history })).toBeTruthy();
+      expect(screen.getByTestId('fuel-card')).toBeTruthy();
+      expect(screen.getByRole('button', { name: en.deadlines.row.label })).toBeTruthy();
       expect(screen.getByTestId('car-silhouette')).toBeTruthy();
     });
   });

@@ -16,7 +16,7 @@ import { openApp } from '../harness';
 setJestCucumberConfiguration({ errors: true });
 const feature = loadFeature('../../features/deletion.feature', { loadRelativePath: true });
 
-const inertTabs = { '(tabs)/index': () => null, '(tabs)/scans': () => null, '(tabs)/passports': () => null };
+const inertTabs = { '(tabs)/index': () => null, '(tabs)/scans': () => null, '(tabs)/passports': () => null, '(tabs)/history': () => null };
 const files = File as unknown as { written: { uri: string; data: unknown }[]; deleted: string[] };
 const authenticate = LocalAuthentication.authenticateAsync as jest.Mock;
 const isAvailable = Sharing.isAvailableAsync as jest.Mock;

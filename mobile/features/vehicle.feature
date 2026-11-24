@@ -40,4 +40,4 @@ Feature: Vehicle
   Scenario: The stage never blocks the screen
     Given the 3D stage has not loaded
     When I open a vehicle
-    Then I see its name and history
+    Then I see its name, its Fuel card and its Deadlines row
