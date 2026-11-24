@@ -88,7 +88,7 @@ public class FuelStatsService implements GetFuelStatsUseCase {
                 CostMetrics.monthly(priced).stream().map(m -> new FuelStatsView.MonthCost(m.month(), m.cost(),
                         m.quantity(), m.entries(), m.distanceKm())).toList(),
                 new FuelStatsView.MonthEstimate(estimate.month(), estimate.spentSoFar(), estimate.projected()),
-                byFuelType(all, priced, from));
+                byFuelType(all, priced, from, previousFrom(period, from)));
     }
 
     /** Start of the selected period (inclusive), null for {@code all}. */
@@ -101,6 +101,11 @@ public class FuelStatsService implements GetFuelStatsUseCase {
             throw InvalidFuelEntryException.validation("Period must be one of 3m, 6m, 12m, all");
         }
         return today.minusMonths(months);
+    }
+
+    /** Start of the equally long window just before the selected one, null for {@code all}. */
+    private static LocalDate previousFrom(String period, LocalDate from) {
+        return from == null ? null : from.minusMonths(PERIOD_MONTHS.get(period));
     }
 
     /** Most entries wins; a tie goes to the currency of the most recent entry. Null without entries. */
@@ -133,7 +138,7 @@ public class FuelStatsService implements GetFuelStatsUseCase {
     }
 
     private List<FuelStatsView.FuelTypeStats> byFuelType(List<FuelEntry> all, List<FuelEntry> priced,
-            LocalDate from) {
+            LocalDate from, LocalDate previousFrom) {
         List<FuelStatsView.FuelTypeStats> out = new ArrayList<>();
         for (FuelEntryType type : FuelEntryType.values()) {
             List<FuelEntry> pricedOfType = priced.stream().filter(e -> e.fuelType() == type).toList();
@@ -143,6 +148,10 @@ public class FuelStatsService implements GetFuelStatsUseCase {
             List<FuelEntry> allOfType = all.stream().filter(e -> e.fuelType() == type).toList();
             List<ConsumptionSegment> segments = ConsumptionCalculator.calculate(allOfType).segments().stream()
                     .filter(s -> from == null || !s.date().isBefore(from)).toList();
+            List<ConsumptionSegment> previous = previousFrom == null ? List.of()
+                    : ConsumptionCalculator.calculate(allOfType).segments().stream()
+                            .filter(s -> !s.date().isBefore(previousFrom) && s.date().isBefore(from)).toList();
+            BigDecimal previousAverage = previous.isEmpty() ? null : ConsumptionCalculator.weightedAverage(previous);
             Map<UUID, BigDecimal> consumption = new HashMap<>();
             segments.forEach(s -> consumption.put(s.closingEntryId(), s.per100km()));
 
@@ -159,7 +168,7 @@ public class FuelStatsService implements GetFuelStatsUseCase {
                     .map(g -> new FuelStatsView.GradeStats(g.grade(), g.average(), g.segmentCount())).toList();
             BigDecimal average = ConsumptionCalculator.weightedAverage(segments);
             BigDecimal last = segments.isEmpty() ? null : segments.get(segments.size() - 1).per100km();
-            out.add(new FuelStatsView.FuelTypeStats(type, type.unit(), average, last,
+            out.add(new FuelStatsView.FuelTypeStats(type, type.unit(), average, previousAverage, last,
                     CostMetrics.avgUnitPrice(pricedOfType), segments.size(), points, alert, grades));
         }
         return List.copyOf(out);

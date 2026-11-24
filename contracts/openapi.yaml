@@ -1764,6 +1764,9 @@ components:
         fuelType: { $ref: '#/components/schemas/FuelEntryType' }
         unit: { $ref: '#/components/schemas/FuelUnit' }
         avgConsumption: { type: [number, 'null'] }
+        previousAvgConsumption:
+          type: [number, 'null']
+          description: Weighted average consumption over the period of the same length just before the selected one; null for `all` or with no segment there.
         lastConsumption: { type: [number, 'null'] }
         avgUnitPrice: { type: [number, 'null'] }
         segmentCount: { type: integer }
