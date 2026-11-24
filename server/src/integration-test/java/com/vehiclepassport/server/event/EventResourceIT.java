@@ -126,7 +126,8 @@ class EventResourceIT {
     @OidcSecurity(claims = @Claim(key = "sub", value = ME))
     void post_accident_201_and_in_timeline() {
         String vin = registerAs(ME);
-        given().contentType(JSON_UTF8).body(Map.of("type", "ACCIDENT", "date", "2025-03-01", "odometerKm", 120000))
+        given().contentType(JSON_UTF8).body(Map.of("type", "ACCIDENT", "date", "2025-03-01", "odometerKm", 120000, "costAmount", 450.5,
+                "currency", "RON"))
                 .when().post("/vehicles/" + vin + "/events")
                 .then().statusCode(201)
                 .body("type", equalTo("ACCIDENT"));
@@ -140,7 +141,7 @@ class EventResourceIT {
     @OidcSecurity(claims = @Claim(key = "sub", value = ME))
     void post_accident_without_odometer_400() {
         String vin = registerAs(ME);
-        given().contentType(JSON_UTF8).body(Map.of("type", "ACCIDENT", "date", "2025-03-01"))
+        given().contentType(JSON_UTF8).body(Map.of("type", "ACCIDENT", "date", "2025-03-01", "costAmount", 450.5, "currency", "RON"))
                 .when().post("/vehicles/" + vin + "/events")
                 .then().statusCode(400)
                 .body("code", equalTo("validation-failed"));
