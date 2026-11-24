@@ -124,6 +124,31 @@ class EventResourceIT {
     @Test
     @TestSecurity(user = "e1")
     @OidcSecurity(claims = @Claim(key = "sub", value = ME))
+    void post_accident_201_and_in_timeline() {
+        String vin = registerAs(ME);
+        given().contentType(JSON_UTF8).body(Map.of("type", "ACCIDENT", "date", "2025-03-01", "odometerKm", 120000))
+                .when().post("/vehicles/" + vin + "/events")
+                .then().statusCode(201)
+                .body("type", equalTo("ACCIDENT"));
+        given().when().get("/vehicles/" + vin + "/timeline")
+                .then().statusCode(200)
+                .body("items[0].type", equalTo("ACCIDENT"));
+    }
+
+    @Test
+    @TestSecurity(user = "e1")
+    @OidcSecurity(claims = @Claim(key = "sub", value = ME))
+    void post_accident_without_odometer_400() {
+        String vin = registerAs(ME);
+        given().contentType(JSON_UTF8).body(Map.of("type", "ACCIDENT", "date", "2025-03-01"))
+                .when().post("/vehicles/" + vin + "/events")
+                .then().statusCode(400)
+                .body("code", equalTo("validation-failed"));
+    }
+
+    @Test
+    @TestSecurity(user = "e1")
+    @OidcSecurity(claims = @Claim(key = "sub", value = ME))
     void post_future_date_422() {
         String vin = registerAs(ME);
         given().contentType(JSON_UTF8).body(body(LocalDate.now().plusDays(3).toString(), 1000, null))

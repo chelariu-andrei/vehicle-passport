@@ -1362,7 +1362,7 @@ components:
 
     EventType:
       type: string
-      enum: [SERVICE, REPAIR, TIRES, ITP, ROVINIETA, INSURANCE, SAFETY_EQUIPMENT, OTHER]
+      enum: [SERVICE, REPAIR, TIRES, ITP, ROVINIETA, INSURANCE, SAFETY_EQUIPMENT, OTHER, ACCIDENT]
 
     ScanEventType:
       type: string

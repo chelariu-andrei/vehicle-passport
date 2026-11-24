@@ -15,7 +15,8 @@ public enum EventType {
     INSURANCE(new TypeRule(OdometerRule.OPTIONAL, ValidityRule.RANGE, DetailsKind.INSURANCE, true, false)),
     SAFETY_EQUIPMENT(new TypeRule(OdometerRule.OPTIONAL, ValidityRule.UNTIL_REQUIRED, DetailsKind.SAFETY_EQUIPMENT,
             true, false)),
-    OTHER(new TypeRule(OdometerRule.OPTIONAL, ValidityRule.NONE, null, false, true));
+    OTHER(new TypeRule(OdometerRule.OPTIONAL, ValidityRule.NONE, null, false, true)),
+    ACCIDENT(new TypeRule(OdometerRule.REQUIRED, ValidityRule.NONE, null, false, false));
 
     private final TypeRule rule;
 
