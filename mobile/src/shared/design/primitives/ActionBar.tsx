@@ -19,13 +19,14 @@ export function ActionBar({ primary, quiet }: Props) {
       }}
     >
       <Button
+        fill
         title={primary.title}
         onPress={primary.onPress}
         loading={primary.loading}
         disabled={primary.disabled}
       />
       {quiet ? (
-        <Button kind="quiet" title={quiet.title} onPress={quiet.onPress} danger={quiet.danger} disabled={quiet.disabled} />
+        <Button fill kind="quiet" title={quiet.title} onPress={quiet.onPress} danger={quiet.danger} disabled={quiet.disabled} />
       ) : null}
     </View>
   );
