@@ -87,7 +87,7 @@ defineFeature(feature, (test) => {
     when('I open Account', async () => {
       await open('/account');
     });
-    then(/^I see "(.*)", my email and the counts 1 car, 0 entries and 1 passport$/, async (name: string) => {
+    then(/^I see "(.*)", my email and the counts 1 car, 0 records and 1 passport$/, async (name: string) => {
       expect(await screen.findByText(name)).toBeTruthy();
       expect(screen.getByText('owner@example.com')).toBeTruthy();
       expect(screen.getByText(en.account.stats.vehicles(1))).toBeTruthy();

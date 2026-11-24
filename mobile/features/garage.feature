@@ -11,7 +11,7 @@ Feature: Garage
 
   Scenario: A car with no history
     Given a car with no entries
-    Then the home screen shows "No entries yet"
+    Then the home screen shows "No records yet"
 
   Scenario: Filing the same claim twice shows one row
     Given I have a pending claim row for a VIN

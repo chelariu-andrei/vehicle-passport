@@ -48,7 +48,7 @@ const documented = () =>
     documentPresent: true,
   });
 
-/** Opens the empty Add event form from the vehicle. */
+/** Opens the empty Add Record form from the vehicle. */
 async function openForm() {
   fake = await openApp(detailUrl, { seed: withCar });
   await fireEvent.press(await screen.findByRole('button', { name: en.vehicle.addEvent }));
@@ -74,7 +74,7 @@ async function saveAndConfirm() {
   await press(en.event.check.confirm);
 }
 
-/** Opens the Add event sheet from the vehicle and fills in the numbers every entry needs. */
+/** Opens the Add Record sheet from the vehicle and fills in the numbers every record needs. */
 async function startAddEvent(cost: string) {
   fake = await openApp(detailUrl, { seed: withCar });
   await fireEvent.press(await screen.findByRole('button', { name: en.vehicle.addEvent }));
@@ -245,9 +245,9 @@ defineFeature(feature, (test) => {
       fake = await openApp(`${detailUrl}/events/${EVENT_ID}`, { seed: withEvents(anEvent({ id: EVENT_ID })) });
       await fireEvent.press(await screen.findByRole('button', { name: en.event.delete }));
     });
-    then('I am told existing passports keep this entry', () => {
+    then('I am told existing passports keep this record', () => {
       expect(screen.getByText(en.event.deleteBody)).toBeTruthy();
-      expect(en.event.deleteBody).toMatch(/existing passports keep this entry/i);
+      expect(en.event.deleteBody).toMatch(/existing passports keep this record/i);
       expect(fake.callsTo('deleteEvent')).toHaveLength(0);
     });
   });

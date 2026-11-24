@@ -42,7 +42,7 @@ Feature: Timeline
 
   Scenario: Deleting explains what stays
     When I choose Delete on an event
-    Then I am told existing passports keep this entry
+    Then I am told existing passports keep this record
 
   Scenario: A private invoice
     Given an event with a document

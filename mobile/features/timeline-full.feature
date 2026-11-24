@@ -23,7 +23,7 @@ Feature: Full timeline
 
   Scenario: Nothing matches
     Given the filtered timeline is empty
-    Then I see "No events match these filters"
+    Then I see "No records match these filters"
     And "Clear filters" resets every filter
 
   Scenario: Costs per currency
@@ -46,5 +46,5 @@ Feature: Full timeline
   Scenario: A failed page offers a retry
     Given the timeline has more than one page and the second page fails once
     When I scroll to the end of the list
-    Then the list ends with "Couldn't load more events" and a retry
+    Then the list ends with "Couldn't load more records" and a retry
     And retrying loads the next page

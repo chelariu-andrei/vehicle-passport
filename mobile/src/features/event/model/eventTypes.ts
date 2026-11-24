@@ -23,7 +23,7 @@ export type EventTypeConfig = {
 };
 
 /** Display order of the type picker. */
-export const EVENT_TYPES: readonly EventType[] = ['SERVICE', 'REPAIR', 'TIRES', 'ITP', 'ROVINIETA', 'INSURANCE', 'SAFETY_EQUIPMENT', 'OTHER'];
+export const EVENT_TYPES: readonly EventType[] = ['SERVICE', 'REPAIR', 'TIRES', 'ITP', 'ROVINIETA', 'INSURANCE', 'SAFETY_EQUIPMENT', 'OTHER', 'ACCIDENT'];
 
 /** The one place that knows what each type means; a missing type fails to compile. Components read it instead of branching on a type. */
 export const EVENT_TYPE_CONFIG: Record<EventType, EventTypeConfig> = {
@@ -115,9 +115,20 @@ export const EVENT_TYPE_CONFIG: Record<EventType, EventTypeConfig> = {
     defaultComponents: [],
     documentHint: null,
   },
+  ACCIDENT: {
+    icon: 'alert',
+    tint: 'danger',
+    label: () => en.event.type.ACCIDENT,
+    odometer: 'required',
+    validity: 'none',
+    details: null,
+    customLabel: false,
+    defaultComponents: [],
+    documentHint: null,
+  },
 };
 
-/** The title of an entry: a custom label, a scan's service name, the insurer, the safety item, else the label of the type. */
+/** The title of a record: a custom label, a scan's service name, the insurer, the safety item, else the label of the type. */
 export function eventTitle(e: EventResponse): string {
   const config = EVENT_TYPE_CONFIG[e.type];
   if (config.customLabel && e.customLabel) return e.customLabel;

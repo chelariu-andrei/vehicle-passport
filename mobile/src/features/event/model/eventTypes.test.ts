@@ -1,8 +1,9 @@
 import { anEvent } from '../../../../test/fake-api';
 import { COMPONENT_CONFIG, COMPONENTS } from './components';
+import { en } from '@/shared/i18n/en';
 import { EVENT_TYPE_CONFIG, EVENT_TYPES, eventSubtitle, eventTitle, type EventType } from './eventTypes';
 
-const ALL_TYPES: EventType[] = ['SERVICE', 'REPAIR', 'TIRES', 'ITP', 'ROVINIETA', 'INSURANCE', 'SAFETY_EQUIPMENT', 'OTHER'];
+const ALL_TYPES: EventType[] = ['SERVICE', 'REPAIR', 'TIRES', 'ITP', 'ROVINIETA', 'INSURANCE', 'SAFETY_EQUIPMENT', 'OTHER', 'ACCIDENT'];
 const ALL_COMPONENTS = [
   'ENGINE',
   'TRANSMISSION',
@@ -92,4 +93,47 @@ describe('eventSubtitle', () => {
   test('a validity type without an end date falls back to the odometer line', () => {
     expect(eventSubtitle(anEvent({ type: 'ITP', odometerKm: 1000, validUntil: null, costAmount: 100, currency: 'RON' }))).toBe('1 000 km · 100 RON');
   });
+});
+
+test('ACCIDENT is a required-odometer danger record', () => {
+  expect(EVENT_TYPES).toContain('ACCIDENT');
+  expect(EVENT_TYPE_CONFIG.ACCIDENT).toMatchObject({
+    icon: 'alert',
+    tint: 'danger',
+    odometer: 'required',
+    validity: 'none',
+    details: null,
+    customLabel: false,
+    defaultComponents: [],
+    documentHint: null,
+  });
+  expect(en.event.type.ACCIDENT).toBe('Accident');
+});
+
+/** Dot paths in en.vehicle, en.timeline and en.event that may still say "event" or "entry". Each is internal or has no user-facing wording. */
+const ALLOWED_EVENT_WORDS = new Set<string>([]);
+
+/** Every string (or the result of every string function, called with 1 and 2) under a value, with its dot path. */
+function strings(value: unknown, path: string): [string, string][] {
+  if (typeof value === 'string') return [[path, value]];
+  if (typeof value === 'function') {
+    return [1, 2].flatMap((n) => {
+      const out = (value as (...a: unknown[]) => unknown)(n, n, n);
+      return typeof out === 'string' ? ([[`${path}(${n})`, out]] as [string, string][]) : [];
+    });
+  }
+  if (value && typeof value === 'object') return Object.entries(value).flatMap(([k, v]) => strings(v, `${path}.${k}`));
+  return [];
+}
+
+test('user-facing record copy never says event or entry', () => {
+  const all = [...strings(en.vehicle, 'vehicle'), ...strings(en.timeline, 'timeline'), ...strings(en.event, 'event')];
+  const offenders = all.filter(([path, text]) => /\bevents?\b|\bentr(y|ies)\b/i.test(text) && !ALLOWED_EVENT_WORDS.has(path.replace(/\(\d\)$/, '')));
+  expect(offenders).toEqual([]);
+});
+
+test('no copy outside the scan screens tells the user to scan', () => {
+  expect(en.vehicle.noHistoryBody).toBe('Add a service, repair or fill-up to start the history.');
+  expect(en.look.doneBody).toBe('Now give it a history. Add its last service or fill-up.');
+  expect(en.passport.emptyBody).toBe("Create one when you want to share this car's history.");
 });
