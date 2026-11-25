@@ -823,6 +823,9 @@ export const en = {
   passport: {
     /** Never "verified": the hash only shows the snapshot has not changed (design section 11). */
     frozen: 'Frozen snapshot',
+    intro:
+      "A passport is a frozen copy of this car's history that you share with a buyer by link, QR code or PDF. It never shows who you are.",
+    createCaption: "Records you add later won't appear in it.",
     emptyTitle: 'No passports yet',
     formerCars: 'Cars you no longer own',
     emptyBody: "Create one when you want to share this car's history.",

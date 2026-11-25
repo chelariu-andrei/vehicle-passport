@@ -7,7 +7,7 @@ import { defineFeature, loadFeature, setJestCucumberConfiguration } from 'jest-c
 import { en } from '@/shared/i18n/en';
 
 import type { FakeApi } from '../fake-api';
-import { aPassport, aVehicle, SAMPLE_VIN } from '../fake-api';
+import { aClaim, aPassport, aVehicle, SAMPLE_VIN } from '../fake-api';
 import { openApp } from '../harness';
 
 setJestCucumberConfiguration({ errors: true });
@@ -88,6 +88,42 @@ defineFeature(feature, (test) => {
       await press(en.passport.revokeConfirm);
       await waitFor(() => expect(fake.state.passports[0].status).toBe('REVOKED'));
       expect(await screen.findByText(en.passport.status.REVOKED)).toBeTruthy();
+    });
+  });
+
+  test('Create a passport from the Passports tab', ({ given, when, then, and }) => {
+    given('I own a car', async () => {
+      fake = await openApp('/passports', { seed: (api) => api.state.vehicles.push(aVehicle()) });
+    });
+    when('I open the Passports tab', async () => {
+      expect(await screen.findByText(en.passport.emptyTitle)).toBeTruthy();
+    });
+    then('I see what a passport is', () => {
+      expect(screen.getByText(en.passport.intro)).toBeTruthy();
+    });
+    and('I see Create passport with a note that later records will not appear', () => {
+      expect(screen.getByRole('button', { name: en.vehicle.createPassport })).toBeTruthy();
+      expect(screen.getByText(en.passport.createCaption)).toBeTruthy();
+    });
+    when('I choose Create passport', async () => {
+      await press(en.vehicle.createPassport);
+    });
+    then('the Create passport screen for that car opens', async () => {
+      expect(await screen.findByText(en.passport.freezeBody)).toBeTruthy();
+      expect(screen).toHavePathname(`/vehicles/${SAMPLE_VIN}/passports/new`);
+    });
+  });
+
+  test('No create button without an owned car', ({ given, when, then }) => {
+    given('I own no car and a claim is pending', async () => {
+      fake = await openApp('/passports', { seed: (api) => (api.state.claims[SAMPLE_VIN] = [aClaim()]) });
+    });
+    when('I open the Passports tab', async () => {
+      expect(await screen.findByText(en.passport.emptyTitle)).toBeTruthy();
+    });
+    then('I do not see Create passport', () => {
+      expect(screen.queryByRole('button', { name: en.vehicle.createPassport })).toBeNull();
+      expect(screen.queryByText(en.passport.createCaption)).toBeNull();
     });
   });
 

@@ -12,6 +12,19 @@ Feature: Passport
     Then I see it under "Cars you no longer own", whichever car is active
     And I can revoke it
 
+  Scenario: Create a passport from the Passports tab
+    Given I own a car
+    When I open the Passports tab
+    Then I see what a passport is
+    And I see Create passport with a note that later records will not appear
+    When I choose Create passport
+    Then the Create passport screen for that car opens
+
+  Scenario: No create button without an owned car
+    Given I own no car and a claim is pending
+    When I open the Passports tab
+    Then I do not see Create passport
+
   Scenario: The freeze is explained before creating
     When I open Create passport
     Then I am told later events will not appear
