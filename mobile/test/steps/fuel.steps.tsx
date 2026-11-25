@@ -7,6 +7,7 @@ import { en } from '@/shared/i18n/en';
 import type { FakeApi } from '../fake-api';
 import { aFuelEntry, aFuelStats, aVehicle, SAMPLE_VIN } from '../fake-api';
 import { openApp } from '../harness';
+import { amountShown, enterAmount, fillLitres, pressPad, saveButton, typeOdometer } from './fuelFormHelpers';
 
 setJestCucumberConfiguration({ errors: true });
 const feature = loadFeature('../../features/fuel.feature', { loadRelativePath: true });
@@ -28,6 +29,22 @@ const withCar = (fuel: 'DIESEL' | 'ELECTRIC', extra?: (api: FakeApi) => void) =>
     api.state.vehicles.push(aVehicle({ fuel }));
     extra?.(api);
   };
+};
+
+const newUrl = `${fuelUrl}/new`;
+const formOnly = { 'vehicles/[vin]/fuel/index': () => null };
+
+/** Four fill-ups 500 km apart, the newest on 1 November at 122 000 km: the suggestion is 122 500. */
+const withEvery500 = () =>
+  withCar('DIESEL', (api) => {
+    api.state.fuel[SAMPLE_VIN] = ['2026-08-01', '2026-09-01', '2026-10-01', '2026-11-01'].map((date, i) =>
+      aFuelEntry({ date, odometerKm: 120500 + i * 500, quantity: 38, total: 240, unitPrice: 6.3158 }),
+    );
+  });
+
+const sentBody = async () => {
+  await waitFor(() => expect(fake.callsTo('addFuelEntry')).toHaveLength(1));
+  return fake.callsTo('addFuelEntry')[0].body as Record<string, unknown>;
 };
 
 const withStats = (alert: { latest: number; baseline: number; deltaPct: number } | null) => {
@@ -55,7 +72,6 @@ const withStats = (alert: { latest: number; baseline: number; deltaPct: number }
   };
 };
 
-const type = async (label: string, value: string) => fireEvent.changeText(await screen.findByLabelText(label), value);
 
 defineFeature(feature, (test) => {
   test('A fill-up is added from the car screen without a unit price', ({ given, when, and, then }) => {
@@ -67,10 +83,9 @@ defineFeature(feature, (test) => {
     and('I add a fill-up of 38.2 litres for 312 at 84210 km', async () => {
       const add = await screen.findByRole('button', { name: en.fuelLog.addFuel });
       await fireEvent.press(add);
-      await type(f.odometer, '84210');
-      await type(f.quantityLitres, '38.2');
-      await type(f.totalIn('RON'), '312');
-      await fireEvent.press(screen.getByRole('button', { name: f.save }));
+      await fillLitres('312', '38.2');
+      await typeOdometer('84210');
+      await fireEvent.press(saveButton());
     });
     then('the fill-up is saved with quantity 38.2, total 312 and no unit price', async () => {
       await waitFor(() => expect(fake.callsTo('addFuelEntry')).toHaveLength(1));
@@ -86,8 +101,8 @@ defineFeature(feature, (test) => {
       await openApp(`${fuelUrl}/new`, { seed, routes: { 'vehicles/[vin]/fuel/index': () => null } });
     });
     then('I see the energy field and the charging choice', async () => {
-      expect(await screen.findByLabelText(f.quantityKwh)).toBeTruthy();
-      await fireEvent.press(screen.getByRole('button', { name: f.moreDetails }));
+      expect(await screen.findByRole('button', { name: f.kwh })).toBeTruthy();
+      await fireEvent.press(screen.getByRole('button', { name: f.details }));
       expect(await screen.findByText(en.fuelLog.charge.label)).toBeTruthy();
     });
     and('I do not see the fuel grade choice', () => {
@@ -226,6 +241,162 @@ defineFeature(feature, (test) => {
     then('I do not see the Standard vs Premium card', async () => {
       expect(await screen.findByText(s.history)).toBeTruthy();
       expect(screen.queryByText(s.gradeTitle)).toBeNull();
+    });
+  });
+
+  test('Log a fill-up with the receipt', ({ given, when, and, then }) => {
+    given('a diesel car whose last reading is 122000 km after fill-ups every 500 km', withEvery500);
+    when('I open the new fill-up form', async () => {
+      fake = await openApp(newUrl, { seed, routes: formOnly });
+    });
+    and('I tap the amount and press 2 4 5 . 5 0 on the pad', async () => {
+      await enterAmount(f.youPaid, '245.50');
+    });
+    then('the amount reads "245.50"', () => {
+      expect(amountShown('total', '245.50')).toBeTruthy();
+    });
+    when('I press "Next: litres" and type 38.20', async () => {
+      await fireEvent.press(screen.getByRole('button', { name: f.next.litres }));
+      await pressPad('38.20');
+    });
+    then('the price shows "6.43" with "Worked out for you"', () => {
+      expect(amountShown('unitPrice', '6.43')).toBeTruthy();
+      expect(amountShown('unitPrice', f.workedOut)).toBeTruthy();
+      expect(amountShown('quantity', '38.20')).toBeTruthy();
+    });
+    when('I tap the suggested odometer "122,500" to accept it', async () => {
+      await fireEvent.press(await screen.findByRole('button', { name: f.useReading('122 500') }));
+    });
+    and('I save the fill-up', async () => {
+      await fireEvent.press(saveButton());
+    });
+    then('the fill-up is sent with total 245.5, quantity 38.2, odometer 122500 and a full tank', async () => {
+      const body = await sentBody();
+      // The contract has no unit price on a request (additionalProperties: false); the server works it out.
+      expect(body).toMatchObject({ total: 245.5, quantity: 38.2, odometerKm: 122500, fullTank: true });
+      expect(body).not.toHaveProperty('unitPrice');
+    });
+  });
+
+  test('Shortcut chips', ({ given, when, and, then }) => {
+    given('a diesel car with a previous fill-up of 238.00', () =>
+      withCar('DIESEL', (api) => {
+        api.state.fuel[SAMPLE_VIN] = [aFuelEntry({ date: '2026-11-01', total: 238, quantity: 37, unitPrice: 6.4324 })];
+      }),
+    );
+    when('I open the new fill-up form', async () => {
+      fake = await openApp(newUrl, { seed, routes: formOnly });
+    });
+    and('I tap the chip "Same as last time · 238.00"', async () => {
+      expect(await screen.findByRole('button', { name: f.lastPrice('6.43', 'L') })).toBeTruthy();
+      await fireEvent.press(screen.getByRole('button', { name: f.sameAsLast('238.00') }));
+    });
+    then('the amount reads "238.00"', () => {
+      expect(amountShown('total', '238.00')).toBeTruthy();
+    });
+  });
+
+  test('Topped up partly', ({ given, when, and, then }) => {
+    given('a diesel car whose last reading is 122000 km after fill-ups every 500 km', withEvery500);
+    when('I open the new fill-up form', async () => {
+      fake = await openApp(newUrl, { seed, routes: formOnly });
+    });
+    and('I fill in 245.50 for 38.20 litres and accept the suggested odometer', async () => {
+      await fillLitres('245.50', '38.20');
+      await fireEvent.press(await screen.findByRole('button', { name: f.useReading('122 500') }));
+    });
+    and('I tap the tank gauge', async () => {
+      const gauge = screen.getByRole('switch', { name: f.fullTank });
+      expect(gauge.props.accessibilityState).toMatchObject({ checked: true });
+      await fireEvent.press(gauge);
+    });
+    then('it says "Topped up partly"', () => {
+      expect(screen.getByText(f.tankPartial)).toBeTruthy();
+      expect(screen.getByRole('switch', { name: f.fullTank }).props.accessibilityState).toMatchObject({ checked: false });
+    });
+    when('I save the fill-up', async () => {
+      await fireEvent.press(saveButton());
+    });
+    then('the fill-up is sent as a partial tank', async () => {
+      expect(await sentBody()).toMatchObject({ fullTank: false });
+    });
+  });
+
+  test('Suggestion must be accepted', ({ given, when, and, then }) => {
+    given('a diesel car whose last reading is 122000 km after fill-ups every 500 km', withEvery500);
+    when('I open the new fill-up form', async () => {
+      fake = await openApp(newUrl, { seed, routes: formOnly });
+    });
+    and('I fill in 245.50 for 38.20 litres without touching the odometer', async () => {
+      await fillLitres('245.50', '38.20');
+    });
+    then('the odometer shows the suggestion 122500, marked Suggested', async () => {
+      expect(await screen.findByRole('button', { name: f.useReading('122 500') })).toBeTruthy();
+      expect(screen.getByText(f.suggested)).toBeTruthy();
+    });
+    and('Save fill-up stays disabled', async () => {
+      expect(saveButton()).toBeDisabled();
+      await fireEvent.press(saveButton());
+      expect(fake.callsTo('addFuelEntry')).toHaveLength(0);
+    });
+  });
+
+  test('Backdated fill-up', ({ given, when, and, then }) => {
+    given('a diesel car whose last reading is 122000 km after fill-ups every 500 km', withEvery500);
+    when('I open the new fill-up form', async () => {
+      fake = await openApp(newUrl, { seed, routes: formOnly });
+      expect(await screen.findByRole('button', { name: f.useReading('122 500') })).toBeTruthy();
+    });
+    and('I pick a date before the newest fill-up', async () => {
+      await fireEvent.press(screen.getByRole('button', { name: f.dateChip(f.today) }));
+      await fireEvent(screen.getByTestId('fuel-date-picker'), 'onChange', { type: 'set', nativeEvent: {} }, new Date(2026, 9, 15, 12));
+    });
+    then('no odometer suggestion is shown and the reading must be typed', async () => {
+      await waitFor(() => expect(screen.queryByRole('button', { name: f.useReading('122 500') })).toBeNull());
+      expect(screen.getByText(f.odometerEmpty)).toBeTruthy();
+      await fillLitres('245.50', '38.20');
+      expect(saveButton()).toBeDisabled();
+      await typeOdometer('121700');
+      expect(saveButton()).toBeEnabled();
+    });
+  });
+
+  test('Edit opens ready', ({ given, when, then, and }) => {
+    const entry = aFuelEntry({ quantity: 40, total: 300, unitPrice: 7.5, odometerKm: 12000 });
+    given('a diesel car with a fill-up of 40 litres for 300 at 12000 km', () =>
+      withCar('DIESEL', (api) => {
+        api.state.fuel[SAMPLE_VIN] = [{ ...entry }];
+      }),
+    );
+    when('I open that fill-up', async () => {
+      fake = await openApp(`${fuelUrl}/${entry.id}`, { seed, routes: formOnly });
+    });
+    then('I see its values with no number pad open', async () => {
+      expect(await screen.findByTestId('amount-total')).toBeTruthy();
+      expect(screen.getByText(en.fuelLog.edit)).toBeTruthy();
+      expect(amountShown('total', '300')).toBeTruthy();
+      expect(amountShown('quantity', '40')).toBeTruthy();
+      expect(amountShown('unitPrice', '7.50')).toBeTruthy();
+      expect(screen.getByText('12 000 km')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: f.padDelete })).toBeNull();
+    });
+    and('the footer offers Save fill-up and a quiet Delete fill-up', () => {
+      expect(saveButton()).toBeEnabled();
+      expect(screen.getByRole('button', { name: f.delete })).toBeTruthy();
+    });
+  });
+
+  test('A first fill-up has an empty odometer', ({ given, when, then }) => {
+    given('a diesel car with no fill-ups', () => withCar('DIESEL'));
+    when('I open the new fill-up form', async () => {
+      fake = await openApp(newUrl, { seed, routes: formOnly });
+    });
+    then('the odometer is empty and asks for the reading', async () => {
+      expect(await screen.findByText(f.odometerEmpty)).toBeTruthy();
+      expect(screen.queryByText(/NaN|^0 km$/)).toBeNull();
+      expect(screen.queryByRole('button', { name: /^Use / })).toBeNull();
+      // No previous fill-up, so no shortcut chips.
+      expect(screen.queryByText(/Same as last time/)).toBeNull();
     });
   });
 });

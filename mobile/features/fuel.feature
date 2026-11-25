@@ -41,3 +41,53 @@ Feature: Fuel and cost per km
     When I open Fuel
     Then the caption says older fill-ups load as you scroll and there is no Load more button
     And scrolling to the end loads the next page
+
+  Scenario: Log a fill-up with the receipt
+    Given a diesel car whose last reading is 122000 km after fill-ups every 500 km
+    When I open the new fill-up form
+    And I tap the amount and press 2 4 5 . 5 0 on the pad
+    Then the amount reads "245.50"
+    When I press "Next: litres" and type 38.20
+    Then the price shows "6.43" with "Worked out for you"
+    When I tap the suggested odometer "122,500" to accept it
+    And I save the fill-up
+    Then the fill-up is sent with total 245.5, quantity 38.2, odometer 122500 and a full tank
+
+  Scenario: Shortcut chips
+    Given a diesel car with a previous fill-up of 238.00
+    When I open the new fill-up form
+    And I tap the chip "Same as last time · 238.00"
+    Then the amount reads "238.00"
+
+  Scenario: Topped up partly
+    Given a diesel car whose last reading is 122000 km after fill-ups every 500 km
+    When I open the new fill-up form
+    And I fill in 245.50 for 38.20 litres and accept the suggested odometer
+    And I tap the tank gauge
+    Then it says "Topped up partly"
+    When I save the fill-up
+    Then the fill-up is sent as a partial tank
+
+  Scenario: Suggestion must be accepted
+    Given a diesel car whose last reading is 122000 km after fill-ups every 500 km
+    When I open the new fill-up form
+    And I fill in 245.50 for 38.20 litres without touching the odometer
+    Then the odometer shows the suggestion 122500, marked Suggested
+    And Save fill-up stays disabled
+
+  Scenario: Backdated fill-up
+    Given a diesel car whose last reading is 122000 km after fill-ups every 500 km
+    When I open the new fill-up form
+    And I pick a date before the newest fill-up
+    Then no odometer suggestion is shown and the reading must be typed
+
+  Scenario: Edit opens ready
+    Given a diesel car with a fill-up of 40 litres for 300 at 12000 km
+    When I open that fill-up
+    Then I see its values with no number pad open
+    And the footer offers Save fill-up and a quiet Delete fill-up
+
+  Scenario: A first fill-up has an empty odometer
+    Given a diesel car with no fill-ups
+    When I open the new fill-up form
+    Then the odometer is empty and asks for the reading

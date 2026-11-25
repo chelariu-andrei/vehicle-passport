@@ -1,8 +1,9 @@
-import { editAmount, parseDecimal, toFuelEntryRequest, validateFuelForm, type FuelFormState } from './fuelForm';
+import { editAmount, editOdometer, nextAmount, padKey, parseDecimal, shownAmount, toFuelEntryRequest, validateFuelForm, type FuelFormState } from './fuelForm';
 
 const base: FuelFormState = {
   date: '2026-11-17',
   odometerKm: '84210',
+  odometerAccepted: true,
   fuelType: 'PETROL',
   quantity: '',
   unitPrice: '',
@@ -107,6 +108,11 @@ describe('validateFuelForm', () => {
     expect(validateFuelForm({ ...filled, fuelType: null }, ctx).errors.fuelType).toBeDefined();
   });
 
+  test('a suggested reading the user has not accepted is still required', () => {
+    const r = validateFuelForm({ ...filled, odometerKm: '84210', odometerAccepted: false }, ctx);
+    expect(r.errors.odometerKm).toBe('required');
+  });
+
   test('km below the last reading is a hint, not an error', () => {
     const r = validateFuelForm({ ...filled, odometerKm: '83000' }, ctx);
     expect(r.errors.odometerKm).toBeUndefined();
@@ -176,5 +182,56 @@ describe('toFuelEntryRequest', () => {
     const body = toFuelEntryRequest({ ...filled, station: ' Petrom ', note: ' iarna ' });
     expect(body.station).toBe('Petrom');
     expect(body.note).toBe('iarna');
+  });
+});
+
+describe('editOdometer', () => {
+  test('typing a reading accepts it', () => {
+    const s = editOdometer({ ...base, odometerKm: '', odometerAccepted: false }, '84300');
+    expect(s.odometerKm).toBe('84300');
+    expect(s.odometerAccepted).toBe(true);
+    expect(validateFuelForm(editAmount(editAmount(s, 'quantity', '38.2'), 'total', '312'), ctx).errors).toEqual({});
+  });
+});
+
+describe('padKey', () => {
+  test.each([
+    ['', '2', 2, '2'],
+    ['24', '5', 2, '245'],
+    ['245', '.', 2, '245.'],
+    ['245.', '.', 2, '245.'],
+    ['', '.', 2, '0.'],
+    ['0', '7', 2, '7'],
+    ['245.5', '0', 2, '245.50'],
+    ['245.50', '1', 2, '245.50'],
+    ['38.20', '1', 3, '38.201'],
+    ['245.50', 'del', 2, '245.5'],
+    ['', 'del', 2, ''],
+    ['999999', '9', 2, '999999'],
+  ] as const)('%j + %s (%i decimals) gives %j', (raw, key, decimals, expected) => {
+    expect(padKey(raw, key, decimals)).toBe(expected);
+  });
+});
+
+describe('nextAmount', () => {
+  test('moves from the total to the quantity, then to the price', () => {
+    const paid = editAmount(base, 'total', '245.50');
+    expect(nextAmount(paid, 'total')).toBe('quantity');
+    expect(nextAmount(paid, 'quantity')).toBe('unitPrice');
+  });
+
+  test('once two are typed the third is worked out, so there is nothing next', () => {
+    const both = editAmount(editAmount(base, 'total', '245.50'), 'quantity', '38.20');
+    expect(nextAmount(both, 'quantity')).toBeNull();
+  });
+});
+
+describe('shownAmount', () => {
+  test('a typed amount shows as typed, a worked-out one with two decimals', () => {
+    const both = editAmount(editAmount(base, 'total', '245.50'), 'quantity', '38.20');
+    expect(both.unitPrice).toBe('6.427');
+    expect(shownAmount(both, 'unitPrice')).toBe('6.43');
+    expect(shownAmount(both, 'total')).toBe('245.50');
+    expect(shownAmount(base, 'total')).toBe('');
   });
 });

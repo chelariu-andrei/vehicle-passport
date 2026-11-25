@@ -22,10 +22,11 @@ describe('fuelTypeChoice', () => {
 
 describe('initialForm', () => {
   test('a first fill-up starts empty with today, full tank and RON', () => {
-    const f = initialForm({ vehicleFuel: 'DIESEL', lastEntry: null, lastKm: null, today: '2026-11-17' });
+    const f = initialForm({ vehicleFuel: 'DIESEL', lastEntry: null, today: '2026-11-17' });
     expect(f).toMatchObject({
       date: '2026-11-17',
       odometerKm: '',
+      odometerAccepted: false,
       fuelType: 'DIESEL',
       quantity: '',
       unitPrice: '',
@@ -41,22 +42,23 @@ describe('initialForm', () => {
     });
   });
 
-  test('km, currency and station carry over from the last entry', () => {
+  test('currency and station carry over from the last entry; the odometer stays empty until a reading is accepted', () => {
     const last = aFuelEntry({ currency: 'EUR', station: 'OMV' });
-    const f = initialForm({ vehicleFuel: 'PETROL', lastEntry: last, lastKm: 84210, today: '2026-11-17' });
-    expect(f.odometerKm).toBe('84210');
+    const f = initialForm({ vehicleFuel: 'PETROL', lastEntry: last, today: '2026-11-17' });
+    expect(f.odometerKm).toBe('');
+    expect(f.odometerAccepted).toBe(false);
     expect(f.currency).toBe('EUR');
     expect(f.station).toBe('OMV');
   });
 
   test('a hybrid starts on petrol, an unknown fuel starts with no choice', () => {
-    expect(initialForm({ vehicleFuel: 'HYBRID', lastEntry: null, lastKm: null, today: '2026-11-17' }).fuelType).toBe('PETROL');
-    expect(initialForm({ vehicleFuel: 'OTHER', lastEntry: null, lastKm: null, today: '2026-11-17' }).fuelType).toBeNull();
+    expect(initialForm({ vehicleFuel: 'HYBRID', lastEntry: null, today: '2026-11-17' }).fuelType).toBe('PETROL');
+    expect(initialForm({ vehicleFuel: 'OTHER', lastEntry: null, today: '2026-11-17' }).fuelType).toBeNull();
   });
 
   test('a hybrid that last charged starts on electric', () => {
     const last = aFuelEntry({ fuelType: 'ELECTRIC', unit: 'KWH' });
-    expect(initialForm({ vehicleFuel: 'HYBRID', lastEntry: last, lastKm: 1000, today: '2026-11-17' }).fuelType).toBe('ELECTRIC');
+    expect(initialForm({ vehicleFuel: 'HYBRID', lastEntry: last, today: '2026-11-17' }).fuelType).toBe('ELECTRIC');
   });
 });
 
@@ -66,6 +68,7 @@ describe('formOfEntry', () => {
     expect(formOfEntry(entry)).toEqual({
       date: entry.date,
       odometerKm: '12000',
+      odometerAccepted: true,
       fuelType: 'DIESEL',
       quantity: '40',
       unitPrice: '7.5',

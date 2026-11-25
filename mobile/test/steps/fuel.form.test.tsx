@@ -6,6 +6,7 @@ import { en } from '@/shared/i18n/en';
 import type { FakeApi, VehicleResponse } from '../fake-api';
 import { aFuelEntry, aFuelStats, aVehicle, SAMPLE_VIN } from '../fake-api';
 import { openApp } from '../harness';
+import { amountShown, closePad, enterAmount, fillLitres, pressPad, saveButton, typeOdometer } from './fuelFormHelpers';
 
 const f = en.fuelLog.form;
 const newUrl = `/vehicles/${SAMPLE_VIN}/fuel/new`;
@@ -22,39 +23,77 @@ function seedWith(car: Partial<VehicleResponse> = {}, extra?: (api: FakeApi) => 
 }
 
 const open = (url: string, seed: (api: FakeApi) => void) => openApp(url, { seed, routes });
-const saveButton = () => screen.getByRole('button', { name: f.save });
 const type = async (label: string, value: string) => fireEvent.changeText(await screen.findByLabelText(label), value);
+const openDetails = async () => fireEvent.press(await screen.findByRole('button', { name: f.details }));
 
-test('the odometer is prefilled with the last known km', async () => {
+test('a new fill-up opens with the pad on the amount paid', async () => {
+  await open(newUrl, seedWith());
+  expect(await screen.findByRole('button', { name: f.next.litres })).toBeTruthy();
+  expect(screen.getByRole('button', { name: f.padDelete })).toBeTruthy();
+  expect(screen.getByText(f.anyTwo)).toBeTruthy();
+  // The pad replaces the system keyboard: the amounts are not text inputs.
+  expect(screen.queryByLabelText(f.odometer)).toBeNull();
+});
+
+test('with fewer than three readings the last one is offered greyed, and tapping it accepts it', async () => {
   await open(newUrl, seedWith({}, (api) => (api.state.fuelStats[SAMPLE_VIN] = aFuelStats({ lastOdometerKm: 84210 }))));
-  await waitFor(() => expect(screen.getByLabelText(f.odometer)).toHaveDisplayValue('84210'));
+  const offer = await screen.findByRole('button', { name: f.useReading('84 210') });
+  expect(screen.getByText(f.lastReading)).toBeTruthy();
+  await fireEvent.press(offer);
+  expect(screen.queryByRole('button', { name: f.useReading('84 210') })).toBeNull();
+  expect(screen.getByRole('button', { name: f.odometerRow }).props.accessibilityValue).toMatchObject({ text: '84 210 km' });
 });
 
-test('typing quantity and total shows the computed price, with a decimal comma', async () => {
-  await open(newUrl, seedWith());
-  await type(f.quantityLitres, '38,2');
-  await type(f.totalIn('RON'), '312');
-  expect(screen.getByLabelText(f.priceLitre)).toHaveDisplayValue('8.168');
-  expect(screen.getByText(f.computed)).toBeTruthy();
-});
-
-test('Save is disabled until the required fields are valid', async () => {
-  await open(newUrl, seedWith());
-  await type(f.odometer, '84210');
-  expect(saveButton()).toBeDisabled();
-  await type(f.quantityLitres, '38.2');
-  expect(saveButton()).toBeDisabled();
-  await type(f.totalIn('RON'), '312');
+test('an accepted suggestion is taken back when the date moves before the newest fill-up', async () => {
+  await open(
+    newUrl,
+    seedWith({}, (api) => {
+      api.state.fuel[SAMPLE_VIN] = ['2026-08-01', '2026-09-01', '2026-10-01', '2026-11-01'].map((date, i) => aFuelEntry({ date, odometerKm: 120500 + i * 500 }));
+    }),
+  );
+  await fillLitres('245.50', '38.20');
+  await fireEvent.press(await screen.findByRole('button', { name: f.useReading('122 500') }));
   expect(saveButton()).toBeEnabled();
-  await type(f.quantityLitres, '0');
+  await fireEvent.press(screen.getByRole('button', { name: f.dateChip(f.today) }));
+  await fireEvent(screen.getByTestId('fuel-date-picker'), 'onChange', { type: 'set', nativeEvent: {} }, new Date(2026, 9, 15, 12));
+  await waitFor(() => expect(screen.getByText(f.odometerEmpty)).toBeTruthy());
+  expect(saveButton()).toBeDisabled();
+});
+
+test('the pad deletes, takes one decimal point and stops at two decimals of money', async () => {
+  await open(newUrl, seedWith());
+  await enterAmount(f.youPaid, '312.459<');
+  expect(amountShown('total', '312.4')).toBeTruthy();
+  await pressPad('.55');
+  expect(amountShown('total', '312.45')).toBeTruthy();
+});
+
+test('quantity and total show the worked-out price', async () => {
+  await open(newUrl, seedWith());
+  await fillLitres('312', '38.2');
+  expect(amountShown('unitPrice', '8.17')).toBeTruthy();
+  expect(amountShown('unitPrice', f.workedOut)).toBeTruthy();
+});
+
+test('Save waits for the amounts and the odometer', async () => {
+  await open(newUrl, seedWith());
+  await typeOdometer('84210');
+  expect(saveButton()).toBeDisabled();
+  await fillLitres('312', '38.2');
+  expect(saveButton()).toBeEnabled();
+  await enterAmount(f.litres, '<<<<0');
+  await closePad();
   expect(saveButton()).toBeDisabled();
 });
 
 test('saving posts only quantity and total, then goes back with a toast', async () => {
   const fake = await open(newUrl, seedWith());
-  await type(f.odometer, '84210');
-  await type(f.quantityLitres, '38.2');
-  await type(f.priceLitre, '8.17');
+  await typeOdometer('84210');
+  await enterAmount(f.litres, '38.2');
+  await fireEvent.press(screen.getByRole('button', { name: f.next.price }));
+  await pressPad('8.17');
+  await closePad();
+  expect(amountShown('total', '312.09')).toBeTruthy();
   await fireEvent.press(saveButton());
   await waitFor(() => expect(fake.callsTo('addFuelEntry')).toHaveLength(1));
   const body = fake.callsTo('addFuelEntry')[0].body as Record<string, unknown>;
@@ -64,14 +103,14 @@ test('saving posts only quantity and total, then goes back with a toast', async 
   await waitFor(() => expect(screen).toHavePathname(`/vehicles/${SAMPLE_VIN}/fuel`));
 });
 
-test('the currency can be changed under More details and is what gets sent', async () => {
+test('the currency can be changed in the details sheet and is what gets sent', async () => {
   const fake = await open(newUrl, seedWith());
-  await type(f.odometer, '84210');
-  await type(f.quantityLitres, '38.2');
-  await type(f.totalIn('RON'), '312');
-  await fireEvent.press(await screen.findByRole('button', { name: f.moreDetails }));
+  await fillLitres('312', '38.2');
+  await typeOdometer('84210');
+  await openDetails();
   await type(f.currency, 'eur');
-  expect(screen.getByLabelText(f.totalIn('EUR'))).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: f.detailsDone }));
+  expect(screen.getByText('EUR')).toBeTruthy();
   await fireEvent.press(saveButton());
   await waitFor(() => expect(fake.callsTo('addFuelEntry')).toHaveLength(1));
   expect(fake.callsTo('addFuelEntry')[0].body).toMatchObject({ currency: 'EUR' });
@@ -79,27 +118,28 @@ test('the currency can be changed under More details and is what gets sent', asy
 
 test('station and note stop at the limits the server accepts', async () => {
   await open(newUrl, seedWith());
-  await fireEvent.press(await screen.findByRole('button', { name: f.moreDetails }));
+  await openDetails();
   expect(await screen.findByLabelText(f.station)).toHaveProp('maxLength', 60);
   expect(screen.getByLabelText(f.note)).toHaveProp('maxLength', 200);
 });
 
 test('a fill-up that closes a full-tank segment says its consumption in the toast', async () => {
   await open(newUrl, seedWith({}, (api) => (api.state.fuel[SAMPLE_VIN] = [aFuelEntry({ date: '2026-10-01', odometerKm: 10000 })])));
-  await waitFor(() => expect(screen.getByLabelText(f.odometer)).toHaveDisplayValue('10000'));
-  await type(f.odometer, '10500');
-  await type(f.quantityLitres, '35');
-  await type(f.totalIn('RON'), '262.5');
+  await fillLitres('262.5', '35');
+  await typeOdometer('10500');
   await fireEvent.press(saveButton());
   expect(await screen.findByText(f.savedWithConsumption('7.0 L/100 km'))).toBeTruthy();
 });
 
-test('turning Full tank off explains where consumption comes from', async () => {
+test('the tank gauge is full by default and a tap sets a partial fill-up', async () => {
   await open(newUrl, seedWith());
-  expect(await screen.findByRole('switch', { name: f.fullTank })).toBeTruthy();
-  expect(screen.queryByText(f.partialCaption)).toBeNull();
-  await fireEvent(screen.getByRole('switch', { name: f.fullTank }), 'valueChange', false);
-  expect(screen.getByText(f.partialCaption)).toBeTruthy();
+  const gauge = await screen.findByRole('switch', { name: f.fullTank });
+  expect(gauge.props.accessibilityState).toMatchObject({ checked: true });
+  expect(screen.getByText(f.tankCaption)).toBeTruthy();
+  await fireEvent.press(gauge);
+  expect(screen.getByText(f.tankPartial)).toBeTruthy();
+  await fireEvent.press(screen.getByRole('switch', { name: f.fullTank }));
+  expect(screen.getByRole('switch', { name: f.fullTank }).props.accessibilityState).toMatchObject({ checked: true });
 });
 
 test('a lower km is only a hint, and the server refusal shows on the km field and keeps the form', async () => {
@@ -110,50 +150,47 @@ test('a lower km is only a hint, and the server refusal shows on the km field an
       api.failNext('addFuelEntry', 422, 'odometer-inconsistent');
     }),
   );
-  await waitFor(() => expect(screen.getByLabelText(f.odometer)).toHaveDisplayValue('84210'));
-  await type(f.odometer, '84000');
+  await fillLitres('312', '38.2');
+  await typeOdometer('84000');
   expect(screen.getByText(f.belowLast('84 210'))).toBeTruthy();
-  await type(f.quantityLitres, '38.2');
-  await type(f.totalIn('RON'), '312');
   expect(saveButton()).toBeEnabled();
   await fireEvent.press(saveButton());
   expect(await screen.findByText(f.odometerInconsistent)).toBeTruthy();
   expect(fake.callsTo('addFuelEntry')).toHaveLength(1);
   expect(screen).toHavePathname(newUrl);
-  expect(screen.getByLabelText(f.quantityLitres)).toHaveDisplayValue('38.2');
+  expect(amountShown('quantity', '38.2')).toBeTruthy();
 });
 
 test('a hybrid switches units and Grade/Charging with the fuel type, keeping the typed numbers', async () => {
   await open(newUrl, seedWith({ fuel: 'HYBRID' }));
-  const electric = await screen.findByRole('button', { name: en.fuelLog.type.ELECTRIC });
-  expect(screen.getByRole('button', { name: en.fuelLog.type.PETROL }).props.accessibilityState).toMatchObject({ selected: true });
-  await type(f.quantityLitres, '30');
-  await type(f.totalIn('RON'), '240');
-  await fireEvent.press(screen.getByRole('button', { name: f.moreDetails }));
-  expect(screen.getByText(en.fuelLog.grade.label)).toBeTruthy();
-  await fireEvent.press(electric);
-  expect(screen.getByLabelText(f.quantityKwh)).toHaveDisplayValue('30');
-  expect(screen.getByLabelText(f.priceKwh)).toHaveDisplayValue('8');
+  await fillLitres('240', '30');
+  await fireEvent.press(screen.getByRole('button', { name: f.switchFuel(en.fuelLog.type.PETROL) }));
+  expect(screen.getByRole('button', { name: f.switchFuel(en.fuelLog.type.ELECTRIC) })).toBeTruthy();
+  expect(screen.getByRole('button', { name: f.kwh })).toBeTruthy();
+  expect(amountShown('quantity', '30')).toBeTruthy();
+  expect(amountShown('unitPrice', '8.00')).toBeTruthy();
+  await openDetails();
   expect(screen.getByText(en.fuelLog.charge.label)).toBeTruthy();
   expect(screen.queryByText(en.fuelLog.grade.label)).toBeNull();
 });
 
 test('an OTHER car must pick the fuel before saving', async () => {
   await open(newUrl, seedWith({ fuel: 'OTHER' }));
-  await type(f.odometer, '1000');
-  await type(f.quantityLitres, '30');
-  await type(f.totalIn('RON'), '240');
+  await fillLitres('240', '30');
+  await typeOdometer('1000');
   expect(saveButton()).toBeDisabled();
-  await fireEvent.press(screen.getByRole('button', { name: en.fuelLog.type.LPG }));
+  await fireEvent.press(screen.getByRole('button', { name: f.chooseFuel }));
+  expect(screen.getByRole('button', { name: f.switchFuel(en.fuelLog.type.PETROL) })).toBeTruthy();
   expect(saveButton()).toBeEnabled();
 });
 
 test('an electric car shows kWh and Charging, not Grade', async () => {
   await open(newUrl, seedWith({ fuel: 'ELECTRIC' }));
-  expect(await screen.findByLabelText(f.quantityKwh)).toBeTruthy();
-  expect(screen.getByLabelText(f.priceKwh)).toBeTruthy();
-  expect(screen.queryByRole('button', { name: en.fuelLog.type.ELECTRIC })).toBeNull();
-  await fireEvent.press(screen.getByRole('button', { name: f.moreDetails }));
+  expect(await screen.findByRole('button', { name: f.kwh })).toBeTruthy();
+  expect(screen.getByRole('button', { name: f.pricePerKwh })).toBeTruthy();
+  expect(screen.getByRole('button', { name: f.next.kwh })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: f.switchFuel(en.fuelLog.type.ELECTRIC) })).toBeNull();
+  await openDetails();
   expect(screen.getByText(en.fuelLog.charge.label)).toBeTruthy();
   expect(screen.getByRole('button', { name: en.fuelLog.charge.DC_FAST })).toBeTruthy();
   expect(screen.queryByText(en.fuelLog.grade.label)).toBeNull();
@@ -161,9 +198,8 @@ test('an electric car shows kWh and Charging, not Grade', async () => {
 
 test('a quantity above a sane tank asks once', async () => {
   const fake = await open(newUrl, seedWith({}, (api) => api.failNext('addFuelEntry', 422, 'odometer-inconsistent')));
-  await type(f.odometer, '84210');
-  await type(f.quantityLitres, '201');
-  await type(f.totalIn('RON'), '1600');
+  await fillLitres('1600', '201');
+  await typeOdometer('84210');
   await fireEvent.press(saveButton());
   expect(await screen.findByText(f.largeTitle)).toBeTruthy();
   expect(fake.callsTo('addFuelEntry')).toHaveLength(0);
@@ -175,29 +211,28 @@ test('a quantity above a sane tank asks once', async () => {
   expect(screen.queryByText(f.largeTitle)).toBeNull();
 });
 
-test('More details is collapsed by default, with a Today chip in the header', async () => {
+test('the details are a closed row with a Today chip in the header; the row opens the sheet', async () => {
   await open(newUrl, seedWith());
-  const toggle = await screen.findByRole('button', { name: f.moreDetails });
-  expect(toggle.props.accessibilityState).toMatchObject({ expanded: false });
+  expect(await screen.findByRole('button', { name: f.details })).toBeTruthy();
   expect(screen.queryByLabelText(f.station)).toBeNull();
   expect(screen.queryByText(f.missed)).toBeNull();
   expect(screen.getByText(f.today)).toBeTruthy();
-  await fireEvent.press(toggle);
+  await openDetails();
   expect(screen.getByLabelText(f.station)).toBeTruthy();
   expect(screen.getByLabelText(f.note)).toBeTruthy();
+  expect(screen.getByLabelText(f.currency)).toBeTruthy();
   expect(screen.getByText(f.missed)).toBeTruthy();
-  expect(screen.getByText(f.date)).toBeTruthy();
 });
 
-test('the Today chip opens More details', async () => {
+test('the Today chip opens the date picker', async () => {
   await open(newUrl, seedWith());
-  await fireEvent.press(await screen.findByText(f.today));
-  expect(screen.getByLabelText(f.station)).toBeTruthy();
+  await fireEvent.press(await screen.findByRole('button', { name: f.dateChip(f.today) }));
+  expect(screen.getByTestId('fuel-date-picker')).toBeTruthy();
 });
 
 test('station is carried over from the last entry', async () => {
   await open(newUrl, seedWith({}, (api) => (api.state.fuel[SAMPLE_VIN] = [aFuelEntry({ station: 'Petrom' })])));
-  await fireEvent.press(await screen.findByRole('button', { name: f.moreDetails }));
+  await openDetails();
   await waitFor(() => expect(screen.getByLabelText(f.station)).toHaveDisplayValue('Petrom'));
 });
 
@@ -208,15 +243,16 @@ describe('edit', () => {
 
   it('loads the entry and saves it with PUT', async () => {
     const fake = await open(editUrl, seed);
-    expect(await screen.findByLabelText(f.odometer)).toHaveDisplayValue('12000');
+    expect(await screen.findByTestId('amount-total')).toBeTruthy();
     expect(screen.getByText(en.fuelLog.edit)).toBeTruthy();
-    expect(screen.getByLabelText(f.quantityLitres)).toHaveDisplayValue('40');
-    expect(screen.getByLabelText(f.totalIn('RON'))).toHaveDisplayValue('300');
-    expect(screen.getByLabelText(f.priceLitre)).toHaveDisplayValue('7.5');
-    await type(f.totalIn('RON'), '320');
+    expect(amountShown('total', '300')).toBeTruthy();
+    expect(amountShown('quantity', '40')).toBeTruthy();
+    expect(amountShown('unitPrice', '7.50')).toBeTruthy();
+    await enterAmount(f.youPaid, '<<<320');
+    await closePad();
     await fireEvent.press(saveButton());
     await waitFor(() => expect(fake.callsTo('updateFuelEntry')).toHaveLength(1));
-    expect(fake.callsTo('updateFuelEntry')[0].body).toMatchObject({ quantity: 40, total: 320 });
+    expect(fake.callsTo('updateFuelEntry')[0].body).toMatchObject({ quantity: 40, total: 320, odometerKm: 12000 });
   });
 
   it('asks before deleting', async () => {
@@ -242,9 +278,8 @@ describe('edit', () => {
 
 test('offline shows the banner and blocks Save', async () => {
   const fake = await open(newUrl, seedWith());
-  await type(f.odometer, '84210');
-  await type(f.quantityLitres, '38.2');
-  await type(f.totalIn('RON'), '312');
+  await fillLitres('312', '38.2');
+  await typeOdometer('84210');
   expect(saveButton()).toBeEnabled();
   await act(async () => onlineManager.setOnline(false));
   expect(screen.getByText(en.errors.offlineBanner)).toBeTruthy();
