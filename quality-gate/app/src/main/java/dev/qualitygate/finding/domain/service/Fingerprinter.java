@@ -11,12 +11,15 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 
 /**
  * Content-based fingerprints: sha256(tool|rule|file|normalized content|occurrenceIndex).
  * No line numbers, so findings survive unrelated line shifts.
  */
 public final class Fingerprinter {
+
+    private static final Pattern WHITESPACE = Pattern.compile("\\s+");
 
     /** Returns fingerprints in the order of {@code findings}. */
     public List<String> fingerprints(List<RawFinding> findings, Function<String, List<String>> fileLines) {
@@ -57,6 +60,9 @@ public final class Fingerprinter {
             return normalize(nz(f.message()));
         }
         int start = Math.max(1, f.line());
+        if (start > lines.size()) {
+            return normalize(nz(f.message()));
+        }
         int end = Math.min(lines.size(), f.endLine() == null ? start : Math.max(start, f.endLine()));
         StringBuilder sb = new StringBuilder();
         for (int l = start; l <= end; l++) {
@@ -69,7 +75,7 @@ public final class Fingerprinter {
     }
 
     private static String normalize(String s) {
-        return s.replace("\r", "").trim().replaceAll("\s+", " ");
+        return WHITESPACE.matcher(s.replace("\r", "").trim()).replaceAll(" ");
     }
 
     private static String nz(String s) {

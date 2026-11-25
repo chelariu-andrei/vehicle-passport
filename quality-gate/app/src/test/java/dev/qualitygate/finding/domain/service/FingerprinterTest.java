@@ -83,4 +83,17 @@ class FingerprinterTest {
         assertThat(Severity.CRITICAL.atLeast(Severity.MAJOR)).isTrue();
         assertThat(Severity.MINOR.atLeast(Severity.MAJOR)).isFalse();
     }
+
+    @Test
+    void tabsAndSpaces_sameFingerprint() {
+        assertThat(one(raw("A.java", 1, 1, "m"), List.of("int	x  =	1;")))
+                .isEqualTo(one(raw("A.java", 1, 1, "m"), List.of("int x = 1;")));
+    }
+
+    @Test
+    void lineBeyondEndOfFile_usesMessage() {
+        List<String> lines = List.of("a", "b");
+        assertThat(one(raw("A.java", 9, 9, "msg"), lines)).isEqualTo(one(raw("A.java", null, null, "msg"), lines));
+        assertThat(one(raw("A.java", 9, 9, "msg"), lines)).isNotEqualTo(one(raw("A.java", 9, 9, "other"), lines));
+    }
 }
