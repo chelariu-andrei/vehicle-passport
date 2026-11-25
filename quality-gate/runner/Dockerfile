@@ -27,6 +27,7 @@ COPY runner/prefetch-pom.xml /tmp/qg-prefetch/pom.xml
 # Seed the read-only repository with the pinned plugins, engines and FindSecBugs by running them once on a
 # one-class project. Every version comes from toolset.properties (as -D user properties).
 RUN set -eu; \
+    sed -i 's/\r$//' /qg/toolset.properties; \
     test "$(sed -n 's/^toolset.version=//p' /qg/toolset.properties)" = "${TOOLSET_VERSION}" \
       || { echo "TOOLSET_VERSION build arg must equal toolset.version in toolset.properties" >&2; exit 1; }; \
     cd /tmp/qg-prefetch; \
