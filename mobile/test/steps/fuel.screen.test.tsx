@@ -96,6 +96,22 @@ test('a car with no fill-ups shows the empty state and the footer Add fuel, neve
   await waitFor(() => expect(screen).toHavePathname(`${url}/new`));
 });
 
+test('an average from one consumption segment says when the chart appears, not that two tanks are needed', async () => {
+  const [first, second] = typeStats().points;
+  await open(seed(fullStats({ byFuelType: [typeStats({ points: [first, second] })] })));
+  expect(await screen.findByText(s.chartAfterNextTank)).toBeTruthy();
+  expect(screen.queryByText(s.needsTanks)).toBeNull();
+  expect(screen.queryByTestId('consumption-chart')).toBeNull();
+});
+
+test('changing the period keeps the screen mounted instead of flashing a skeleton', async () => {
+  await open(seed(fullStats()));
+  await loaded();
+  await fireEvent.press(screen.getByRole('tab', { name: en.fuelLog.periods['3m'] }));
+  expect(screen.queryByLabelText(en.common.loading)).toBeNull();
+  expect(screen.getByText(s.consumption)).toBeTruthy();
+});
+
 test('one fill-up says what is needed, never 0.0, and draws no consumption chart', async () => {
   await open(seed(undefined, [aFuelEntry({ date: '2026-10-01' })]));
   expect(await screen.findByText(s.needsTanks)).toBeTruthy();

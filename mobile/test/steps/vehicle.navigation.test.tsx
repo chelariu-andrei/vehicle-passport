@@ -31,7 +31,7 @@ test('the car screen\'s one action, Add fuel, opens the add-fuel form', async ()
 test('the car screen offers no scanning, records or passports', async () => {
   await openApp('/', { seed });
   await screen.findByRole('button', { name: en.fuelLog.addFuel });
-  for (const action of [en.vehicle.scanInvoice, en.scans.scanInvoice, en.vehicle.addEvent, en.vehicle.createPassport]) {
+  for (const action of ['Scan an invoice', en.scans.scanInvoice, en.vehicle.addEvent, en.vehicle.createPassport]) {
     expect(screen.queryByRole('button', { name: action })).toBeNull();
   }
 });

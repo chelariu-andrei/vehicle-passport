@@ -121,7 +121,7 @@ function Summary({
           </>
         )}
         {series.length < 2 ? (
-          avg !== null ? <Text variant="caption" color="ink-muted">{s.needsTanks}</Text> : null
+          avg !== null ? <Text variant="caption" color="ink-muted">{s.chartAfterNextTank}</Text> : null
         ) : (
           <View testID="consumption-chart">
             <LineChart

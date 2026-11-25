@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
-import { AccessibilityInfo, Text as RNText } from 'react-native';
+import { AccessibilityInfo, Platform, Text as RNText } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { en } from '@/shared/i18n/en';
@@ -291,6 +291,20 @@ describe('FilterChip', () => {
     expect(chip.props.accessibilityState.selected).toBe(true);
     await fireEvent.press(chip);
     expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['ios', 4],
+    ['android', 6],
+  ] as const)('on %s the hit area grows the 36 pt chip by %s pt above and below', async (os, slop) => {
+    const original = Platform.OS;
+    Platform.OS = os;
+    try {
+      await render(<FilterChip label="Type" active={false} onPress={jest.fn()} />);
+      expect(screen.getByRole('button').props.hitSlop).toEqual({ top: slop, bottom: slop });
+    } finally {
+      Platform.OS = original;
+    }
   });
 });
 

@@ -128,9 +128,14 @@ export const EVENT_TYPE_CONFIG: Record<EventType, EventTypeConfig> = {
   },
 };
 
+/** The config of a type; a type this client does not know yet (a newer server) reads as OTHER instead of crashing. */
+export function eventTypeConfig(type: string): EventTypeConfig {
+  return (EVENT_TYPE_CONFIG as Record<string, EventTypeConfig | undefined>)[type] ?? EVENT_TYPE_CONFIG.OTHER;
+}
+
 /** The title of a record: a custom label, a scan's service name, the insurer, the safety item, else the label of the type. */
 export function eventTitle(e: EventResponse): string {
-  const config = EVENT_TYPE_CONFIG[e.type];
+  const config = eventTypeConfig(e.type);
   if (config.customLabel && e.customLabel) return e.customLabel;
   const details = e.details;
   if (details?.kind === 'SCAN' && details.serviceName) return details.serviceName;
@@ -158,7 +163,7 @@ export function formatMoney(n: number, currency: string): string {
 /** What a row says under its title: until when and cost for validity types, else kilometres (when known) and cost. */
 export function eventSubtitle(e: EventResponse): string {
   const cost = formatMoney(e.costAmount, e.currency);
-  const config = EVENT_TYPE_CONFIG[e.type];
+  const config = eventTypeConfig(e.type);
   if (config.validity !== 'none' && e.validUntil) return `${en.event.until(formatDate(e.validUntil))} · ${cost}`;
   return e.odometerKm === null ? cost : `${groupThousands(e.odometerKm)} km · ${cost}`;
 }

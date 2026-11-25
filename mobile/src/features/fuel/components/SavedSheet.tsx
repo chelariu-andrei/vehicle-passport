@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Animated, Modal, Pressable, ScrollView, View } from 'react-native';
 
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
 import type { components } from '@/shared/api/generated/schema';
 import { Button, Icon, Skeleton, Text, tokens, useTheme } from '@/shared/design';
 import { useLocale } from '@/shared/i18n';
@@ -118,6 +120,7 @@ function Fact({ label, value, unit }: { label: string; value: string; unit: stri
  */
 export function SavedSheet({ vin, saved, kmSince, today, onDone, onHistory }: Props) {
   const { colors, scheme } = useTheme();
+  const insets = useSafeAreaInsets();
   const { locale } = useLocale();
   const reduceMotion = useReduceMotion();
   const stats = useFuelStats(vin, '6m');
@@ -158,7 +161,7 @@ export function SavedSheet({ vin, saved, kmSince, today, onDone, onHistory }: Pr
             boxShadow: tokens.shadow[scheme]['shadow-lift'],
           }}
         >
-          <ScrollView contentContainerStyle={{ padding: tokens.space['space-5'], paddingTop: tokens.space['space-3'], gap: tokens.space['space-5'] }}>
+          <ScrollView testID="saved-scroll" contentContainerStyle={{ padding: tokens.space['space-5'], paddingTop: tokens.space['space-3'], gap: tokens.space['space-5'] }}>
             <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: colors['line-strong'] }} />
 
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: tokens.space['space-3'] }}>
@@ -229,11 +232,19 @@ export function SavedSheet({ vin, saved, kmSince, today, onDone, onHistory }: Pr
               </>
             )}
 
-            <View style={{ gap: tokens.space['space-1'] }}>
-              <Button title={t.done} onPress={onDone} fill />
-              <Button kind="quiet" title={t.history} onPress={onHistory} fill />
-            </View>
           </ScrollView>
+          <View
+            testID="saved-footer"
+            style={{
+              gap: tokens.space['space-1'],
+              paddingHorizontal: tokens.space['space-5'],
+              paddingTop: tokens.space['space-3'],
+              paddingBottom: Math.max(insets.bottom, tokens.space['space-4']),
+            }}
+          >
+            <Button title={t.done} onPress={onDone} fill />
+            <Button kind="quiet" title={t.history} onPress={onHistory} fill />
+          </View>
         </View>
       </View>
     </Modal>

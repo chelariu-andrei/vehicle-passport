@@ -2,7 +2,7 @@ import { View } from 'react-native';
 
 import { tokens, useTheme, type Evidence } from '@/shared/design';
 
-import { EVENT_TYPE_CONFIG } from '../model/eventTypes';
+import { eventTypeConfig } from '../model/eventTypes';
 import type { EventResponse } from '../model/timeline';
 import { TimelineItem } from './TimelineItem';
 
@@ -28,7 +28,7 @@ type Props = {
 /** One row of the full timeline: a 2px rail in a 24px gutter with a dot in the type's tint, then the compact row's content. */
 export function TimelineRail({ vin, event, first, last }: Props) {
   const { colors } = useTheme();
-  const tint = colors[EVENT_TYPE_CONFIG[event.type].tint];
+  const tint = colors[eventTypeConfig(event.type).tint];
   const ringed = RINGED.has(event.evidence);
   const segment = { width: LINE, flex: 1, backgroundColor: colors.line };
   return (

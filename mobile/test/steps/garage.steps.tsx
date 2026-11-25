@@ -185,8 +185,8 @@ defineFeature(feature, (test) => {
       expect(screen.queryByRole('button', { name: record })).toBeNull();
       expect(screen.queryByRole('button', { name: passport })).toBeNull();
       expect(screen.queryByRole('button', { name: scan })).toBeNull();
-      expect(screen.queryByRole('header', { name: en.vehicle.history })).toBeNull();
-      expect(screen.queryByRole('button', { name: en.deadlines.bellLabel })).toBeNull();
+      expect(screen.queryByRole('header', { name: 'History' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Document status' })).toBeNull();
     });
     when('I tap the Fuel card', async () => {
       await fireEvent.press(await fuelCard());

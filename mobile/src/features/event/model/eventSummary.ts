@@ -2,7 +2,7 @@ import { en } from '@/shared/i18n/en';
 
 import { COMPONENT_CONFIG } from './components';
 import type { EventForm } from './eventForm';
-import { EVENT_TYPE_CONFIG } from './eventTypes';
+import { eventTypeConfig } from './eventTypes';
 import { rovinietaEnd } from './validity';
 
 export type SummaryRow = { label: string; value: string; emphasis?: boolean };
@@ -40,7 +40,7 @@ function detailRows(values: EventForm): SummaryRow[] {
 
 /** The facts the user is about to put in the car's history, in the order they are checked. */
 export function eventSummary(values: EventForm, documents: number): SummaryRow[] {
-  const config = EVENT_TYPE_CONFIG[values.type];
+  const config = eventTypeConfig(values.type);
   const rovinietaDetails = values.details?.kind === 'ROVINIETA' ? values.details : null;
   const validUntil = rovinietaDetails && values.validFrom ? rovinietaEnd(values.validFrom, rovinietaDetails.duration) : values.validUntil;
   const rows: SummaryRow[] = [

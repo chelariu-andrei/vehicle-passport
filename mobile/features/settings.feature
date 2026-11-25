@@ -5,9 +5,9 @@ Feature: Settings
     Then the Account tab is in Romanian
 
   Scenario: Toggling a notification persists
-    When I switch off activity from scans on the Notifications screen
+    When I switch off activity from passport views on the Notifications screen
     And I open the Notifications screen again after a reload
-    Then activity from scans is off
+    Then activity from passport views is off
 
   Scenario: Reminder chips 30/7/1 toggle individually
     When I turn off the 7 day reminder
@@ -29,8 +29,8 @@ Feature: Settings
 
   Scenario: Failed save reverts the switch and shows a toast
     Given the server will reject the next settings save
-    When I switch off activity from scans on the Notifications screen
-    Then activity from scans is on again and I see the save failed message
+    When I switch off activity from passport views on the Notifications screen
+    Then activity from passport views is on again and I see the save failed message
 
   Scenario: Units and currency persist
     When I choose miles and euro on the Units screen

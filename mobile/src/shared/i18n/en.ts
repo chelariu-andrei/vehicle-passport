@@ -324,11 +324,7 @@ export const en = {
     more: 'More options',
     engine: 'Engine',
     addEvent: 'Add Record',
-    scanInvoice: 'Scan an invoice',
     createPassport: 'Create passport',
-    history: 'History',
-    historyCount: (n: number) => (n === 1 ? '1 record' : `${n} records`),
-    openTimeline: 'Open full timeline',
     timelineTitle: 'Timeline',
     noHistoryTitle: 'No history yet',
     noHistoryBody: 'Add a service, repair or fill-up to start the history.',
@@ -427,7 +423,6 @@ export const en = {
     hintDismiss: 'Hide this suggestion',
     doneTitle: (name: string) => `${name} is in your garage`,
     doneBody: 'Now give it a history. Add its last service or fill-up.',
-    firstService: 'Add first service',
     seeCar: 'See my car',
     body: {
       HATCHBACK: 'Hatchback',
@@ -488,7 +483,6 @@ export const en = {
     },
     source: { MANUAL: 'Added manually', SCAN: 'Scanned invoice' },
     historyEmpty: 'No records yet',
-    historyEmptyBody: 'Add a service, repair, tires or ITP to start the history.',
     detailTitle: 'Record details',
     typeLabel: 'Type',
     date: 'Date',
@@ -711,6 +705,7 @@ export const en = {
       priceLitre: 'Price / L',
       priceKwh: 'Price / kWh',
       needsTanks: 'Needs 2 full tanks',
+      chartAfterNextTank: 'The chart appears after your next full tank.',
       needsEntries: 'Needs 2 fill-ups',
       nonePeriod: 'No fill-ups in this period',
       monthProjected: (projected: string) => `≈ ${projected} by end of month`,
@@ -767,7 +762,6 @@ export const en = {
     addDate: 'Add the expiry date',
     add: 'Add',
     optionalAdd: 'Optional · Add',
-    bellLabel: 'Document status',
     /** The Deadlines row on the Car screen: the most urgent document, or none. */
     row: {
       label: 'Deadlines',
@@ -776,8 +770,6 @@ export const en = {
       expired: (label: string) => `${label} expired`,
       allClear: 'All up to date',
     },
-    bellValue: (count: number) =>
-      count === 0 ? 'All documents in order' : count === 1 ? '1 document needs attention' : `${count} documents need attention`,
     footerOn: (days: number[]) => {
       const list = [...days].sort((a, b) => b - a).map(String);
       if (list.length === 0) return 'Reminders: on the expiry day';

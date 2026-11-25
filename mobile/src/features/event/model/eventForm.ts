@@ -5,7 +5,7 @@ import { en } from '@/shared/i18n/en';
 
 import { COMPONENTS } from './components';
 import type { Component } from './components';
-import { EVENT_TYPE_CONFIG, EVENT_TYPES } from './eventTypes';
+import { eventTypeConfig, EVENT_TYPES } from './eventTypes';
 import type { EventType } from './eventTypes';
 import type { EventResponse } from './timeline';
 
@@ -130,7 +130,7 @@ const structure = z.object({
  * contract gets. Every problem is reported in one pass, at the box that holds it. `maxDate` is `maxEventDate(now)`.
  */
 export function eventFormSchema(type: EventType, maxDate: string): z.ZodType<EventForm, EventFormInput> {
-  const config = EVENT_TYPE_CONFIG[type];
+  const config = eventTypeConfig(type);
   return structure.transform((v, ctx): EventForm => {
     let valid = true;
     const refuse = (path: (string | number)[], message: string) => {
@@ -239,7 +239,7 @@ export function eventFormSchema(type: EventType, maxDate: string): z.ZodType<Eve
  */
 export function toEventRequest(original: EventResponse | null, form: EventForm): EventRequest {
   const base = original?.evidence === 'DOCUMENTED' ? original : form;
-  const config = EVENT_TYPE_CONFIG[base.type];
+  const config = eventTypeConfig(base.type);
   const notes = form.notes.trim() === '' ? null : form.notes.trim();
   const request: EventRequest = {
     type: base.type,
@@ -334,7 +334,7 @@ export function parsePreset(params: Record<string, string | string[] | undefined
 }
 
 export function typeDefaults(type: EventType, date: string): Pick<EventFormInput, 'customLabel' | 'validFrom' | 'validUntil' | 'details' | 'components'> {
-  const config = EVENT_TYPE_CONFIG[type];
+  const config = eventTypeConfig(type);
   return {
     customLabel: '',
     validFrom: config.validity === 'computed' || config.validity === 'range' ? date : '',

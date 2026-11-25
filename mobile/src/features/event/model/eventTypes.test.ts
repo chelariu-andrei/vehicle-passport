@@ -1,7 +1,7 @@
 import { anEvent } from '../../../../test/fake-api';
 import { COMPONENT_CONFIG, COMPONENTS } from './components';
 import { en } from '@/shared/i18n/en';
-import { EVENT_TYPE_CONFIG, EVENT_TYPES, eventSubtitle, eventTitle, type EventType } from './eventTypes';
+import { EVENT_TYPE_CONFIG, EVENT_TYPES, eventSubtitle, eventTitle, eventTypeConfig, type EventType } from './eventTypes';
 
 const ALL_TYPES: EventType[] = ['SERVICE', 'REPAIR', 'TIRES', 'ITP', 'ROVINIETA', 'INSURANCE', 'SAFETY_EQUIPMENT', 'OTHER', 'ACCIDENT'];
 const ALL_COMPONENTS = [
@@ -136,4 +136,19 @@ test('no copy outside the scan screens tells the user to scan', () => {
   expect(en.vehicle.noHistoryBody).toBe('Add a service, repair or fill-up to start the history.');
   expect(en.look.doneBody).toBe('Now give it a history. Add its last service or fill-up.');
   expect(en.passport.emptyBody).toBe("Create one when you want to share this car's history.");
+});
+
+describe('a type this client does not know', () => {
+  const unknown = 'FUTURE_TYPE' as EventType;
+
+  test('eventTypeConfig falls back to the OTHER config, and returns the real one for known types', () => {
+    expect(eventTypeConfig(unknown)).toBe(EVENT_TYPE_CONFIG.OTHER);
+    expect(eventTypeConfig('ITP')).toBe(EVENT_TYPE_CONFIG.ITP);
+  });
+
+  test('a record of that type still has a title and a subtitle', () => {
+    const e = anEvent({ type: unknown, odometerKm: 90000 });
+    expect(eventTitle(e)).toBe(EVENT_TYPE_CONFIG.OTHER.label());
+    expect(eventSubtitle(e)).toContain('90 000 km');
+  });
 });

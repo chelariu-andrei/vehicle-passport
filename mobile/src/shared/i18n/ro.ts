@@ -108,7 +108,6 @@ export const ro: DeepPartial<Widen<typeof en>> = {
     },
   },
   vehicle: {
-    openTimeline: 'Deschide cronologia completă',
     timelineTitle: 'Cronologie',
   },
   timeline: {

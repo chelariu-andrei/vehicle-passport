@@ -70,7 +70,7 @@ export function FuelCard({ vin, vehicleFuel }: { vin: string; vehicleFuel: Vehic
   let summary: string | undefined;
   if (stats.isPending) {
     body = <Skeleton width={160} height={36} />;
-  } else if (stats.isError) {
+  } else if (stats.isError && !data) {
     body = <Text color="ink-muted">{en.fuelLog.loadError}</Text>;
   } else if (data && (data.entryCount === 0 || !picked)) {
     if (anyEntries.isPending) {
