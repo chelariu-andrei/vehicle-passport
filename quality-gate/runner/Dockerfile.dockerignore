@@ -1,0 +1,4 @@
+*
+!presets/
+!runner/
+!app/src/main/resources/toolset.properties

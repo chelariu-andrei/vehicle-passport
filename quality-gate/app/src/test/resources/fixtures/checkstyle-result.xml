@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?><checkstyle version="14.4.0">
+<file name="/workspaces/run-1/server/src/main/java/com/vehiclepassport/server/account/api/ConsentGateFilter.java">
+</file>
+<file name="/workspaces/run-1/server/src/main/java/com/vehiclepassport/server/account/application/service/AccountPurgeService.java">
+<error column="15" line="35" message="Catching 'RuntimeException' is not allowed." severity="warning" source="com.puppycrawl.tools.checkstyle.checks.coding.IllegalCatchCheck"/>
+</file>
+<file name="/workspaces/run-1/server/src/main/java/com/vehiclepassport/server/event/api/mapper/EventDtoMapper.java">
+<error column="26" line="55" message="More than 7 parameters (found 9)." severity="error" source="com.puppycrawl.tools.checkstyle.checks.sizes.ParameterNumberCheck"/>
+</file>
+<file name="/workspaces/run-1/server/src/main/java/com/vehiclepassport/server/event/api/TimelineResource.java">
+<error column="33" line="41" message="More than 7 parameters (found 8)." severity="error" source="com.puppycrawl.tools.checkstyle.checks.sizes.ParameterNumberCheck"/>
+</file>
+<file name="/workspaces/run-1/server/src/main/java/com/vehiclepassport/server/event/application/service/AttachmentService.java">
+<error column="15" line="110" message="Catching 'RuntimeException' is not allowed." severity="warning" source="com.puppycrawl.tools.checkstyle.checks.coding.IllegalCatchCheck"/>
+<error column="11" line="194" message="Catching 'RuntimeException' is not allowed." severity="warning" source="com.puppycrawl.tools.checkstyle.checks.coding.IllegalCatchCheck"/>
+<error column="11" line="252" message="Catching 'RuntimeException' is not allowed." severity="warning" source="com.puppycrawl.tools.checkstyle.checks.coding.IllegalCatchCheck"/>
+</file>
+<file name="/workspaces/run-1/server/src/main/java/com/vehiclepassport/server/event/domain/model/VehicleEvent.java">
+<error column="9" line="129" message="Boolean expression complexity is 10 (max allowed is 3)." severity="warning" source="com.puppycrawl.tools.checkstyle.checks.metrics.BooleanExpressionComplexityCheck"/>
+<error column="5" line="229" message="Cyclomatic Complexity is 16 (max allowed is 15)." severity="error" source="com.puppycrawl.tools.checkstyle.checks.metrics.CyclomaticComplexityCheck"/>
+</file>
+<file name="/workspaces/run-1/server/src/main/java/com/vehiclepassport/server/fuel/domain/model/FuelEntry.java">
+<error column="5" line="22" message="Cyclomatic Complexity is 22 (max allowed is 15)." severity="error" source="com.puppycrawl.tools.checkstyle.checks.metrics.CyclomaticComplexityCheck"/>
+<error column="29" line="22" message="More than 7 parameters (found 19)." severity="error" source="com.puppycrawl.tools.checkstyle.checks.sizes.ParameterNumberCheck"/>
+</file>
+<file name="/workspaces/run-1/server/src/main/java/com/vehiclepassport/server/fuel/infrastructure/persistence/repository/FuelEntryPanacheRepository.java">
+<error column="15" line="173" message="Catching 'RuntimeException' is not allowed." severity="warning" source="com.puppycrawl.tools.checkstyle.checks.coding.IllegalCatchCheck"/>
+</file>
+<file name="/workspaces/run-1/server/src/main/java/com/vehiclepassport/server/passport/domain/model/SnapshotEvent.java">
+<error column="12" line="34" message="More than 7 parameters (found 12)." severity="error" source="com.puppycrawl.tools.checkstyle.checks.sizes.ParameterNumberCheck"/>
+</file>
+<file name="/workspaces/run-1/server/src/main/java/com/vehiclepassport/server/passport/infrastructure/client/PdfRendererAdapter.java">
+<error column="9" line="86" message="Cyclomatic Complexity is 21 (max allowed is 15)." severity="error" source="com.puppycrawl.tools.checkstyle.checks.metrics.CyclomaticComplexityCheck"/>
+</file>
+<file name="/workspaces/run-1/server/src/main/java/com/vehiclepassport/server/passport/infrastructure/client/QrCodeAdapter.java">
+<error column="11" line="26" message="Catching 'Exception' is not allowed." severity="warning" source="com.puppycrawl.tools.checkstyle.checks.coding.IllegalCatchCheck"/>
+</file>
+<file name="/workspaces/run-1/server/src/main/java/com/vehiclepassport/server/scan/domain/model/ReceiptParser.java">
+<error column="13" line="452" message="Boolean expression complexity is 5 (max allowed is 3)." severity="warning" source="com.puppycrawl.tools.checkstyle.checks.metrics.BooleanExpressionComplexityCheck"/>
+</file>
+<file name="/workspaces/run-1/server/src/main/java/com/vehiclepassport/server/scan/domain/model/ReceiptPartsTable.java">
+<error column="9" line="144" message="Boolean expression complexity is 4 (max allowed is 3)." severity="warning" source="com.puppycrawl.tools.checkstyle.checks.metrics.BooleanExpressionComplexityCheck"/>
+</file>
+<file name="/workspaces/run-1/server/src/main/java/com/vehiclepassport/server/scan/domain/model/ScanJob.java">
+<error column="12" line="35" message="More than 7 parameters (found 10)." severity="error" source="com.puppycrawl.tools.checkstyle.checks.sizes.ParameterNumberCheck"/>
+<error column="27" line="95" message="More than 7 parameters (found 16)." severity="error" source="com.puppycrawl.tools.checkstyle.checks.sizes.ParameterNumberCheck"/>
+</file>
+<file name="/workspaces/run-1/server/src/main/java/com/vehiclepassport/server/scan/infrastructure/client/OcrHttpClient.java">
+<error column="5" line="67" message="Cyclomatic Complexity is 17 (max allowed is 15)." severity="error" source="com.puppycrawl.tools.checkstyle.checks.metrics.CyclomaticComplexityCheck"/>
+<error column="11" line="109" message="Catching 'RuntimeException' is not allowed." severity="warning" source="com.puppycrawl.tools.checkstyle.checks.coding.IllegalCatchCheck"/>
+<error column="11" line="128" message="Catching 'RuntimeException' is not allowed." severity="warning" source="com.puppycrawl.tools.checkstyle.checks.coding.IllegalCatchCheck"/>
+<error column="9" line="145" message="Each variable declaration must be in its own statement." severity="warning" source="com.puppycrawl.tools.checkstyle.checks.coding.MultipleVariableDeclarationsCheck"/>
+<error column="9" line="146" message="Each variable declaration must be in its own statement." severity="warning" source="com.puppycrawl.tools.checkstyle.checks.coding.MultipleVariableDeclarationsCheck"/>
+</file>
+<file name="/workspaces/run-1/server/src/main/java/com/vehiclepassport/server/scan/infrastructure/client/PaddleOcrExtractionAdapter.java">
+<error column="11" line="37" message="Catching 'RuntimeException' is not allowed." severity="warning" source="com.puppycrawl.tools.checkstyle.checks.coding.IllegalCatchCheck"/>
+</file>
+<file name="/workspaces/run-1/server/src/main/java/com/vehiclepassport/server/vehicle/api/dto/UpdateVehicleRequest.java">
+<error column="9" line="113" message="Boolean expression complexity is 6 (max allowed is 3)." severity="warning" source="com.puppycrawl.tools.checkstyle.checks.metrics.BooleanExpressionComplexityCheck"/>
+</file>
+<file name="/workspaces/run-1/server/src/main/java/com/vehiclepassport/server/vehicle/domain/model/Appearance.java">
+<error column="9" line="19" message="Boolean expression complexity is 7 (max allowed is 3)." severity="warning" source="com.puppycrawl.tools.checkstyle.checks.metrics.BooleanExpressionComplexityCheck"/>
+</file>
+<file name="/workspaces/run-1/server/src/main/java/com/vehiclepassport/server/vehicle/domain/model/Vehicle.java">
+<error column="27" line="31" message="More than 7 parameters (found 9)." severity="error" source="com.puppycrawl.tools.checkstyle.checks.sizes.ParameterNumberCheck"/>
+</file>
+</checkstyle>
