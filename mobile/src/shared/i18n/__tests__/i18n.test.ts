@@ -108,3 +108,29 @@ describe('Romanian passport and scan texts', () => {
     expect(ro.scans!.upload!(20)).toBe('Încarcă 20 de fotografii');
   });
 });
+
+describe('Romanian deadline texts', () => {
+  it('counts the days of a deadline', () => {
+    expect([0, 1, 2, 19, 20, 101, 120].map((n) => ro.deadlines!.until!('10 mar. 2027', n))).toEqual([
+      'până la 10 mar. 2027 · 0 zile',
+      'până la 10 mar. 2027 · 1 zi',
+      'până la 10 mar. 2027 · 2 zile',
+      'până la 10 mar. 2027 · 19 zile',
+      'până la 10 mar. 2027 · 20 de zile',
+      'până la 10 mar. 2027 · 101 zile',
+      'până la 10 mar. 2027 · 120 de zile',
+    ]);
+  });
+
+  it('lists the reminder days with the right unit', () => {
+    expect(ro.deadlines!.footerOn!([30, 7, 1])).toBe('Memento-uri: cu 30, 7 și 1 zi înainte și în ziua expirării');
+    expect(ro.deadlines!.footerOn!([30])).toBe('Memento-uri: cu 30 de zile înainte și în ziua expirării');
+    expect(ro.deadlines!.footerOn!([])).toBe('Memento-uri: în ziua expirării');
+  });
+
+  it('words the reminder notifications', () => {
+    expect(ro.deadlines!.notification!.title!('ITP', 0)).toBe('ITP expiră azi');
+    expect(ro.deadlines!.notification!.title!('RCA', 20)).toBe('RCA expiră în 20 de zile');
+    expect(ro.deadlines!.notification!.tireTitle!('winter')).toBe('Este timpul pentru anvelopele de iarnă');
+  });
+});

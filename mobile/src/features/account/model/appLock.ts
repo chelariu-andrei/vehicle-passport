@@ -3,8 +3,6 @@ import * as LocalAuthentication from 'expo-local-authentication';
 import * as SecureStore from 'expo-secure-store';
 import { useSyncExternalStore } from 'react';
 
-import { en } from '@/shared/i18n/en';
-
 export type LockTimeout = 'immediately' | '1m' | '5m';
 export const LOCK_TIMEOUTS: readonly LockTimeout[] = ['immediately', '1m', '5m'];
 
@@ -148,7 +146,7 @@ let checkedAt = 0;
 export const checkingIdentity = (): boolean => checking || Date.now() - checkedAt < 1000;
 
 /** Asks for Face ID or a fingerprint, falling back to the device passcode. Resolves false when it fails or is dismissed. */
-export async function authenticate(promptMessage: string = en.security.promptMessage): Promise<boolean> {
+export async function authenticate(promptMessage: string): Promise<boolean> {
   checking = true;
   try {
     const result = await LocalAuthentication.authenticateAsync({ promptMessage, disableDeviceFallback: false });

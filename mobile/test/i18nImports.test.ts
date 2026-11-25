@@ -6,9 +6,6 @@ import path from 'path';
  * Each migration task removes its own; the last task replaces this test with a lint rule.
  */
 export const ALLOWED_EN_IMPORTERS: readonly string[] = [
-  'src/features/deadlines',
-  'src/features/auth',
-  'src/features/account',
   'src/shared/validation',
 ];
 

@@ -647,6 +647,59 @@ export const ro: DeepPartial<Widen<typeof en>> = {
     expiry: { 7: 'În 7 zile', 30: 'În 30 de zile', 90: 'În 90 de zile', none: 'Fără expirare' },
     createSubmit: 'Creează',
   },
+  deadlines: {
+    title: 'Starea documentelor',
+    status: { VALID: 'Valabil', EXPIRING: 'Expiră curând', EXPIRED: 'Expirat', UNKNOWN: 'Fără dată de expirare', NOT_RECORDED: 'Neadăugat' },
+    kind: {
+      ITP: 'ITP',
+      RCA: 'RCA',
+      CASCO: 'CASCO',
+      ROVINIETA: 'Rovinietă',
+      FIRE_EXTINGUISHER: 'Stingător',
+      FIRST_AID_KIT: 'Trusă de prim ajutor',
+    },
+    until: (date: string, days: number) => `până la ${date} · ${roCount(days, 'zi', 'zile', 'de zile')}`,
+    expiredAgo: (days: number) => `expirat acum ${roCount(days, 'zi', 'zile', 'de zile')}`,
+    addDate: 'Adaugă data de expirare',
+    add: 'Adaugă',
+    optionalAdd: 'Opțional · Adaugă',
+    row: {
+      label: 'Termene',
+      inDays: (label: string, days: number) => `${label} în ${roCount(days, 'zi', 'zile', 'de zile')}`,
+      today: (label: string) => `${label} azi`,
+      expired: (label: string) => `${label} a expirat`,
+      allClear: 'Totul este la zi',
+    },
+    footerOn: (days: number[]) => {
+      const list = [...days].sort((a, b) => b - a).map(String);
+      if (list.length === 0) return 'Memento-uri: în ziua expirării';
+      const joined = list.length === 1 ? list[0] : `${list.slice(0, -1).join(', ')} și ${list[list.length - 1]}`;
+      const last = Number(list[list.length - 1]);
+      const unit = roCount(last, 'zi', 'zile', 'de zile').slice(String(last).length + 1);
+      return `Memento-uri: cu ${joined} ${unit} înainte și în ziua expirării`;
+    },
+    footerOff: 'Memento-urile sunt oprite',
+    settingsButton: 'Setările notificărilor',
+    loadError: 'Nu am putut încărca starea documentelor',
+    notification: {
+      title: (kind: 'ITP' | 'RCA' | 'CASCO' | 'ROVINIETA' | 'FIRE_EXTINGUISHER' | 'FIRST_AID_KIT', days: number) => {
+        const name = { ITP: 'ITP', RCA: 'RCA', CASCO: 'CASCO', ROVINIETA: 'Rovinieta', FIRE_EXTINGUISHER: 'Stingătorul', FIRST_AID_KIT: 'Trusa de prim ajutor' }[kind];
+        return days === 0 ? `${name} expiră azi` : `${name} expiră în ${roCount(days, 'zi', 'zile', 'de zile')}`;
+      },
+      body: (carName: string) => `${carName}. Deschide pentru a verifica.`,
+      tireTitle: (season: 'winter' | 'summer') => `Este timpul pentru anvelopele de ${season === 'winter' ? 'iarnă' : 'vară'}`,
+      tireBody: (carName: string) => `${carName}. Verifică-ți anvelopele.`,
+    },
+    permission: {
+      title: 'Permiți memento-urile?',
+      body: 'Te anunțăm înainte să expire documentele, doar pe acest telefon. Pentru asta avem nevoie de permisiunea ta de a trimite notificări.',
+      allow: 'Permite memento-urile',
+      laterNote: 'Memento-urile sunt oprite până permiți notificările pe acest telefon.',
+      notNow: 'Nu acum',
+      deniedNote: 'Notificările sunt oprite pentru această aplicație, deci memento-urile nu te pot ajunge. Le poți porni din setările telefonului.',
+      openSettings: 'Deschide setările sistemului',
+    },
+  },
   tabs: {
     history: 'Istoric',
     car: 'Mașină',

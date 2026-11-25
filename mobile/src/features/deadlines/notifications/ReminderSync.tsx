@@ -12,6 +12,7 @@ import { reminderPlan, type PlanCar, type PlannedReminder } from '../model/remin
 import { readPermission, reminderPrompt, requestPermission, type PermissionState } from './permission';
 import { applyPlan, cancelAll } from './scheduler';
 import { lastTiresQuery } from './tiresQuery';
+import { useStrings } from '@/shared/i18n';
 
 /*
  * Every change to the phone's scheduled notifications goes through one queue, so a cancel asked for at sign-out always runs
@@ -47,6 +48,7 @@ const isReminderInput = (query: Query) =>
  * explanation, once per phone) the first time there is something to remind.
  */
 export function ReminderSync() {
+  const strings = useStrings();
   const client = useQueryClient();
   const me = useMe().data;
   const allowed = me !== undefined && !me.consent.required;
@@ -82,7 +84,7 @@ export function ReminderSync() {
         if ((prefs.documentDeadlines && items === undefined) || (prefs.tireSeason && lastTiresOn === undefined)) return [];
         return [{ vin: car.vin, carName: `${car.make} ${car.model}`, items: items ?? [], lastTiresOn: lastTiresOn ?? null }];
       });
-      const plan = reminderPlan(planCars, prefs, new Date());
+      const plan = reminderPlan(planCars, prefs, new Date(), strings);
       target = { kind: 'plan', plan, signature: signatureOf(plan) };
     }
   }
@@ -107,12 +109,14 @@ export function ReminderSync() {
   // What was last sent to the phone: `OFF`, a plan's signature, or nothing yet. A re-render with the same plan sends nothing.
   const applied = useRef<string | null>(null);
   const planRef = useRef<PlannedReminder[]>([]);
+  const channelName = useRef(strings.deadlines.title);
   const latestPlan = target.kind === 'plan' ? target.plan : null;
   const key = target.kind === 'plan' ? target.signature : target.kind;
 
   // Declared before the effect below, so it always runs first and that effect sees the plan of this render.
   useEffect(() => {
     if (latestPlan) planRef.current = latestPlan;
+    channelName.current = strings.deadlines.title;
   });
 
   useEffect(() => {
@@ -126,7 +130,7 @@ export function ReminderSync() {
     if (permission !== 'granted' || applied.current === key) return;
     applied.current = key;
     const plan = planRef.current;
-    void enqueue(() => applyPlan(plan));
+    void enqueue(() => applyPlan(plan, channelName.current));
   }, [key, permission]);
 
   const allow = async () => {
