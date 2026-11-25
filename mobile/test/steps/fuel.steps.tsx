@@ -452,6 +452,14 @@ defineFeature(feature, (test) => {
     if (failStatsAfterSave) for (let i = 0; i < 6; i++) fake.failNext('getFuelStats', 500, null);
     await fireEvent.press(saveButton());
   };
+  /** From the Car screen: its footer pushes the add form straight on top, with Fuel not in the stack. */
+  const logFromCar = async (total: string, litres: string, km: string) => {
+    fake = await openApp('/', { seed });
+    await fireEvent.press(await screen.findByRole('button', { name: en.fuelLog.addFuel }));
+    await fillLitres(total, litres);
+    await typeOdometer(km);
+    await fireEvent.press(saveButton());
+  };
   let failStatsAfterSave = false;
   beforeEach(() => {
     failStatsAfterSave = false;
@@ -544,4 +552,34 @@ defineFeature(feature, (test) => {
       expect(screen.queryByText(sv.sentence.lightest(6))).toBeNull();
     });
   });
+
+  test('Done returns to the Car screen when the flow started there', ({ given, when, and, then }) => {
+    given('a diesel car with a last reading of 121000 km and statistics averaging 6.5 over six tanks', lightestTank);
+    when('I add a fill-up of 38.2 litres for 245.5 at 121626 km from the Car screen', () => logFromCar('245.5', '38.2', '121626'));
+    and('I press Done', async () => {
+      await sheet();
+      await fireEvent.press(within(screen.getByTestId('saved-sheet')).getByRole('button', { name: sv.done }));
+    });
+    then('I am back on the Car screen', async () => {
+      await waitFor(() => expect(screen.queryByText(sv.title)).toBeNull());
+      expect(screen).toHavePathname('/');
+      expect(await screen.findByRole('button', { name: en.fuelLog.addFuel })).toBeTruthy();
+      expect(screen.queryByRole('button', { name: f.save })).toBeNull();
+    });
+  });
+
+  test('See fuel history reaches Fuel when the flow started on the Car screen', ({ given, when, and, then }) => {
+    given('a diesel car with a last reading of 121000 km and statistics averaging 6.5 over six tanks', lightestTank);
+    when('I add a fill-up of 38.2 litres for 245.5 at 121626 km from the Car screen', () => logFromCar('245.5', '38.2', '121626'));
+    and('I press See fuel history', async () => {
+      await sheet();
+      await fireEvent.press(screen.getByRole('button', { name: sv.history }));
+    });
+    then('I am on the Fuel screen', async () => {
+      await waitFor(() => expect(screen.queryByText(sv.title)).toBeNull());
+      await waitFor(() => expect(screen).toHavePathname(fuelUrl));
+      expect(await screen.findByText(s.history)).toBeTruthy();
+    });
+  });
 });
+

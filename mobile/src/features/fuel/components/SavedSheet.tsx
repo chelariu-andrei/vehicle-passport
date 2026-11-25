@@ -8,7 +8,7 @@ import { en } from '@/shared/i18n/en';
 
 import { useFuelStats } from '../api/useFuelStats';
 import { consumptionDelta, lastConsumptions, oldestFirst } from '../model/fuelCard';
-import { consumptionUnit } from '../model/fuelDisplay';
+import { consumptionUnit, formatNumber } from '../model/fuelDisplay';
 import { savedSentence } from '../model/savedSentence';
 
 type FuelEntryResponse = components['schemas']['FuelEntryResponse'];
@@ -85,7 +85,7 @@ function Bars({ values, unit, locale }: { values: number[]; unit: string; locale
               }}
             />
             <Text variant="caption" color="on-brand-deep" style={{ fontWeight: latest ? '700' : '400', opacity: latest ? 1 : 0.8 }}>
-              {new Intl.NumberFormat(locale === 'ro' ? 'ro-RO' : 'en-GB', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(v)}
+              {formatNumber(v, 1, locale)}
             </Text>
           </View>
         );
@@ -124,18 +124,17 @@ export function SavedSheet({ vin, saved, kmSince, today, onDone, onHistory }: Pr
 
   const consumption = saved.consumption ?? null;
   const unit = consumptionUnit(saved.fuelType);
-  const number = (n: number, digits: number) =>
-    new Intl.NumberFormat(locale === 'ro' ? 'ro-RO' : 'en-GB', { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n);
+  const number = (n: number, digits: number) => formatNumber(n, digits, locale);
   const quantityUnit = saved.fuelType === 'ELECTRIC' ? 'kWh' : 'L';
   const totals = `${number(saved.quantity, 2)} ${quantityUnit} · ${number(saved.total, 2)} ${saved.currency} · ${saved.date === today ? t.today : saved.date}`;
   const costPerKm = kmSince !== null && kmSince > 0 ? saved.total / kmSince : null;
 
-  // The stats after the save: only trusted once the refetch has finished, and not when it failed.
-  const loading = consumption !== null && (stats.isPending || stats.isFetching) && !stats.isError;
+  // The stats after the save: only trusted once the refetch has finished. A failed or paused (offline) one is settled without stats: the hero and totals stay, the rest is left out.
+  const loading = consumption !== null && stats.fetchStatus === 'fetching';
   const type = stats.isSuccess && !stats.isFetching ? (stats.data.byFuelType.find((x) => x.fuelType === saved.fuelType) ?? null) : null;
   const average = type?.avgConsumption ?? null;
   const values = type ? lastConsumptions(oldestFirst(type.points)) : [];
-  // The newest bar must be this fill-up; anything else is a stale answer.
+  // Gates the bars and the sentence (not the delta, which compares the response with the average): the newest value must be this fill-up, else the stats are a stale answer.
   const current = values.length > 0 && consumption !== null && Math.abs(values[values.length - 1] - consumption) < 0.05;
   const delta = consumption !== null && average !== null ? consumptionDelta(consumption, average) : null;
   const bars = current && values.length >= 2 ? values : null;

@@ -292,6 +292,26 @@ describe('edit', () => {
     expect(fake.callsTo('updateFuelEntry')[0].body).toMatchObject({ quantity: 40, total: 320, odometerKm: 12000 });
   });
 
+  it('shows the Saved toast and goes back, with no saved sheet', async () => {
+    await open(editUrl, seed);
+    await enterAmount(f.youPaid, '<<<320');
+    await closePad();
+    await fireEvent.press(saveButton());
+    expect(await screen.findByText(f.saved)).toBeTruthy();
+    await waitFor(() => expect(screen).toHavePathname(`/vehicles/${SAMPLE_VIN}/fuel`));
+    expect(screen.queryByText(en.fuelLog.saved.title)).toBeNull();
+  });
+
+  it('says the consumption in the toast when the edited fill-up has one', async () => {
+    const earlier = aFuelEntry({ date: '2026-09-01', odometerKm: 10000, quantity: 38, total: 250 });
+    const later = aFuelEntry({ date: '2026-10-01', odometerKm: 10500, quantity: 35, total: 262.5 });
+    await open(`/vehicles/${SAMPLE_VIN}/fuel/${later.id}`, seedWith({}, (api) => (api.state.fuel[SAMPLE_VIN] = [earlier, { ...later }])));
+    await screen.findByTestId('amount-total');
+    await fireEvent.press(saveButton());
+    expect(await screen.findByText(f.savedWithConsumption('7.0 L/100 km'))).toBeTruthy();
+    expect(screen.queryByText(en.fuelLog.saved.title)).toBeNull();
+  });
+
   it('asks before deleting', async () => {
     const fake = await open(editUrl, seed);
     await fireEvent.press(await screen.findByRole('button', { name: f.delete }));

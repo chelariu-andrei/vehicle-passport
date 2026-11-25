@@ -124,3 +124,15 @@ Feature: Fuel and cost per km
     When I add a fill-up of 38.2 litres for 245.5 at 121626 km from the Fuel screen
     Then the saved sheet shows 6.1 and the totals
     And the comparison and bars are absent
+
+  Scenario: Done returns to the Car screen when the flow started there
+    Given a diesel car with a last reading of 121000 km and statistics averaging 6.5 over six tanks
+    When I add a fill-up of 38.2 litres for 245.5 at 121626 km from the Car screen
+    And I press Done
+    Then I am back on the Car screen
+
+  Scenario: See fuel history reaches Fuel when the flow started on the Car screen
+    Given a diesel car with a last reading of 121000 km and statistics averaging 6.5 over six tanks
+    When I add a fill-up of 38.2 litres for 245.5 at 121626 km from the Car screen
+    And I press See fuel history
+    Then I am on the Fuel screen

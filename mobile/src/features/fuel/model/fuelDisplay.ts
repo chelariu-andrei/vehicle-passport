@@ -8,6 +8,11 @@ export const consumptionUnit = (type: FuelEntryType): `${QuantityUnit}/100 km` =
 
 const tag = (locale: string) => (locale === 'ro' ? 'ro-RO' : 'en-GB');
 
+/** A plain number with a fixed count of decimals, in the locale's separators. */
+export function formatNumber(value: number, digits: number, locale: string): string {
+  return new Intl.NumberFormat(tag(locale), { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
+}
+
 export function formatQuantity(quantity: number, unit: QuantityUnit, locale: string): string {
   const n = new Intl.NumberFormat(tag(locale), { maximumFractionDigits: 2 }).format(quantity);
   return `${n} ${unit}`;
