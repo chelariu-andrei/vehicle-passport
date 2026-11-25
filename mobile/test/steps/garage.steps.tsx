@@ -221,7 +221,7 @@ defineFeature(feature, (test) => {
     });
   });
 
-  test("A hybrid's Fuel card names the fuel it shows", ({ given, when, then }) => {
+  test("A hybrid's Fuel card names the fuel it shows", ({ given, when, then, and }) => {
     given('a hybrid with more petrol than electric fill-ups', () => undefined);
     when('I open the app', async () => {
       fake = await openApp('/', {
@@ -237,9 +237,56 @@ defineFeature(feature, (test) => {
     then(/^the Fuel card shows "(.*)"$/, async (value: string) => {
       expect(await within(await fuelCard()).findByText(value)).toBeTruthy();
     });
+    and('it shows nothing in kWh', async () => {
+      expect(within(await fuelCard()).queryByText(/kWh/)).toBeNull();
+    });
   });
 
-  test('Fuel card for a first-time owner', ({ given, when, then }) => {
+  test("The Fuel card's bars run oldest to newest", ({ given, when, then }) => {
+    // Oldest to newest: 6.9, 6.4, 6.8, 6.5, 6.6, 6.2.
+    const values = [6.9, 6.4, 6.8, 6.5, 6.6, 6.2];
+    given('a car whose stats list its fill-ups newest first', () => undefined);
+    when('I open the app', async () => {
+      fake = await openApp('/', {
+        seed: (seeded) => {
+          seeded.state.vehicles.push(aVehicle());
+          const points = values.map((c, i) => point(i, c)).reverse();
+          seeded.state.fuelStats[SAMPLE_VIN] = fuelStats(typeStats({ points }));
+        },
+      });
+    });
+    then('the bars run oldest to newest and only the newest is in the brand colour', async () => {
+      const bars = await screen.findAllByTestId('fuel-card-bar', { includeHiddenElements: true });
+      expect(bars).toHaveLength(6);
+      const style = (i: number) => StyleSheet.flatten(bars[i].props.style);
+      const heights = bars.map((_, i) => style(i).height as number);
+      // Highest first (6.9), lowest last (6.2).
+      expect(heights[0]).toBe(Math.max(...heights));
+      expect(heights[5]).toBe(Math.min(...heights));
+      const brand = [tokens.color.dark.brand, tokens.color.light.brand];
+      expect(brand).toContain(style(5).backgroundColor);
+      for (let i = 0; i < 5; i++) expect(brand).not.toContain(style(i).backgroundColor);
+    });
+  });
+
+  test("The Fuel card says when fuel data cannot be loaded", ({ given, when, then }) => {
+    given('the fuel stats cannot be loaded', () => undefined);
+    when('I open the app', async () => {
+      fake = await openApp('/', {
+        seed: (seeded) => {
+          seeded.state.vehicles.push(aVehicle());
+          seeded.failNext('getFuelStats', 500, null);
+        },
+      });
+    });
+    then(/^the Fuel card reads "(.*)" and shows no number$/, async (text: string) => {
+      const card = await fuelCard();
+      expect(await within(card).findByText(text)).toBeTruthy();
+      expect(within(card).queryByText(/L\/100 km|NaN|0\.0/)).toBeNull();
+    });
+  });
+
+  test('Fuel card without a number to show', ({ given, when, then }) => {
     let fillUps = '';
     given(/^a car with (.*)$/, (text: string) => {
       fillUps = text;
@@ -248,8 +295,14 @@ defineFeature(feature, (test) => {
       fake = await openApp('/', {
         seed: (seeded) => {
           seeded.state.vehicles.push(aVehicle());
-          // One full tank: an entry, but nothing to measure yet.
-          if (fillUps !== 'no fill-ups') seeded.state.fuel[SAMPLE_VIN] = [aFuelEntry({ date: '2026-10-01', odometerKm: 10_000 })];
+          if (fillUps === 'fill-ups but no consumption') {
+            // One full tank: an entry, but nothing to measure yet.
+            seeded.state.fuel[SAMPLE_VIN] = [aFuelEntry({ date: '2026-10-01', odometerKm: 10_000 })];
+          } else if (fillUps === 'only fill-ups older than 6 months') {
+            seeded.state.fuel[SAMPLE_VIN] = [aFuelEntry({ date: '2024-03-01', odometerKm: 10_000 })];
+            // The 6-month stats see none of them.
+            seeded.state.fuelStats[SAMPLE_VIN] = aFuelStats();
+          }
         },
       });
     });

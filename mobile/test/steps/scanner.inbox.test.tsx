@@ -69,3 +69,11 @@ test('a failed job whose photo is gone offers only Enter by hand', async () => {
   expect(await screen.findByRole('button', { name: en.scans.enterByHand })).toBeTruthy();
   expect(screen.queryByRole('button', { name: en.scans.retry })).toBeNull();
 });
+
+test('/scans opens the inbox as a stack screen, since the hidden Scans tab cannot be opened', async () => {
+  const { seed } = await seedJob('FAILED');
+  await openApp('/scans', { seed });
+  expect(await screen.findByRole('button', { name: en.scans.enterByHand })).toBeTruthy();
+  expect(screen).toHavePathname('/scans');
+  expect(screen).toHaveSegments(['scans']);
+});

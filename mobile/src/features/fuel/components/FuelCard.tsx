@@ -6,6 +6,7 @@ import { Icon, Skeleton, Text, tokens, useTheme } from '@/shared/design';
 import { useLocale } from '@/shared/i18n';
 import { en } from '@/shared/i18n/en';
 
+import { useFuelEntries } from '../api/useFuelEntries';
 import { useFuelStats } from '../api/useFuelStats';
 import { consumptionDelta, lastConsumptions, pickCardStats } from '../model/fuelCard';
 import { fuelTypeChoice } from '../model/fuelDefaults';
@@ -37,6 +38,7 @@ function Bars({ values }: { values: number[] }) {
       {values.map((value, i) => (
         <View
           key={i}
+          testID="fuel-card-bar"
           style={{
             width: 10,
             height: span === 0 ? BAR_MAX * 0.7 : BAR_MIN + ((value - min) / span) * (BAR_MAX - BAR_MIN),
@@ -60,6 +62,9 @@ export function FuelCard({ vin, vehicleFuel }: { vin: string; vehicleFuel: Vehic
   // The fuel screen opens on 6 months, so this read warms its cache.
   const stats = useFuelStats(vin, '6m');
   const data = stats.data;
+  // Only asked when the 6 months are empty: older fill-ups change what the card says.
+  const empty6m = data != null && (data.entryCount === 0 || !pickCardStats(data, vehicleFuel));
+  const anyEntries = useFuelEntries(vin, empty6m);
   const s = en.fuelLog.card;
 
   const picked = data ? pickCardStats(data, vehicleFuel) : null;
@@ -70,9 +75,16 @@ export function FuelCard({ vin, vehicleFuel }: { vin: string; vehicleFuel: Vehic
   let summary: string | undefined;
   if (stats.isPending) {
     body = <Skeleton width={160} height={36} />;
+  } else if (stats.isError) {
+    body = <Text color="ink-muted">{en.fuelLog.loadError}</Text>;
   } else if (data && (data.entryCount === 0 || !picked)) {
-    body = <Text color="ink-muted">{s.first}</Text>;
-    summary = s.first;
+    if (anyEntries.isPending) {
+      body = <Skeleton width={160} height={36} />;
+    } else {
+      const text = (anyEntries.data?.length ?? 0) > 0 ? s.none6m : s.first;
+      body = <Text color="ink-muted">{text}</Text>;
+      summary = text;
+    }
   } else if (picked && picked.avgConsumption == null) {
     body = <Text color="ink-muted">{en.fuelLog.stats.needsTanks}</Text>;
     summary = en.fuelLog.stats.needsTanks;

@@ -696,6 +696,7 @@ export const en = {
       less: (amount: string) => `${amount} less than the 6 months before`,
       more: (amount: string) => `${amount} more than the 6 months before`,
       first: 'Log your first fill-up',
+      none6m: 'No fill-ups in the last 6 months',
       bars: 'Last six tanks',
     },
     loadError: "We couldn't load your fuel data",

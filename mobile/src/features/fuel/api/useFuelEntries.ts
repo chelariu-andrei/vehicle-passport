@@ -13,7 +13,7 @@ function allItems(data: InfiniteData<FuelEntryPage, string | undefined>): FuelEn
 }
 
 /** GET /vehicles/{vin}/fuel-entries: newest first, 30 at a time; `data` is every loaded page in one list. */
-export function useFuelEntries(vin: string): UseInfiniteQueryResult<FuelEntry[]> {
+export function useFuelEntries(vin: string, enabled = true): UseInfiniteQueryResult<FuelEntry[]> {
   return useInfiniteQuery<FuelEntryPage, Error, FuelEntry[], ReturnType<typeof qk.fuel>, string | undefined>({
     queryKey: qk.fuel(vin),
     queryFn: async ({ pageParam }) =>
@@ -21,6 +21,7 @@ export function useFuelEntries(vin: string): UseInfiniteQueryResult<FuelEntry[]>
     initialPageParam: undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     select: allItems,
+    enabled,
     meta: { vin },
   });
 }

@@ -32,16 +32,28 @@ Feature: Garage
     Given a hybrid with more petrol than electric fill-ups
     When I open the app
     Then the Fuel card shows "6.5 L/100 km · Petrol"
+    And it shows nothing in kWh
 
-  Scenario Outline: Fuel card for a first-time owner
+  Scenario Outline: Fuel card without a number to show
     Given a car with <fillUps>
     When I open the app
     Then the Fuel card reads "<text>" and shows no number
 
     Examples:
-      | fillUps                      | text                   |
-      | no fill-ups                  | Log your first fill-up |
-      | fill-ups but no consumption  | Needs 2 full tanks     |
+      | fillUps                             | text                             |
+      | no fill-ups                         | Log your first fill-up           |
+      | fill-ups but no consumption         | Needs 2 full tanks               |
+      | only fill-ups older than 6 months   | No fill-ups in the last 6 months |
+
+  Scenario: The Fuel card's bars run oldest to newest
+    Given a car whose stats list its fill-ups newest first
+    When I open the app
+    Then the bars run oldest to newest and only the newest is in the brand colour
+
+  Scenario: The Fuel card says when fuel data cannot be loaded
+    Given the fuel stats cannot be loaded
+    When I open the app
+    Then the Fuel card reads "We couldn't load your fuel data" and shows no number
 
   Scenario Outline: Deadlines row names the most urgent document
     Given a car whose <document>
