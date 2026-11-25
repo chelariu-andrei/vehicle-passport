@@ -16,12 +16,6 @@ export function consumptionSeries(points: StatsPoint[], alertEntryId: string | n
     .map((p) => ({ x: time(p.date), y: p.consumption as number, label: p.date, flagged: p.entryId === alertEntryId, id: p.entryId }));
 }
 
-export function priceSeries(points: StatsPoint[]): ChartPoint[] {
-  return [...points]
-    .sort((a, b) => time(a.date) - time(b.date))
-    .map((p) => ({ x: time(p.date), y: p.unitPrice, label: p.date, flagged: false }));
-}
-
 const MONTHS_SHOWN = { '3m': 3, '6m': 6, '12m': 12, all: Number.POSITIVE_INFINITY } as const;
 
 /** The last months of the selected period as bars; the current month is partial because it is not over. */

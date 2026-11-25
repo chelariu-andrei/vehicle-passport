@@ -9,13 +9,13 @@ import { ActionBar, AppBar, Card, EmptyState, ErrorState, FilterChip, Icon, Scre
 import { useLocale } from '@/shared/i18n';
 import { en } from '@/shared/i18n/en';
 
-import { useFuelEntries, type FuelEntry } from '../api/useFuelEntries';
+import { useFuelEntries } from '../api/useFuelEntries';
 import { useFuelStats, type FuelPeriod, type FuelStats } from '../api/useFuelStats';
 import { consumptionSeries, monthlyBars } from '../model/chartData';
 import { consumptionDelta, oldestFirst, priceChange } from '../model/fuelCard';
-import { consumptionUnit, formatConsumption, formatRate, unitOf } from '../model/fuelDisplay';
+import { consumptionUnit, formatConsumption, unitOf } from '../model/fuelDisplay';
 import type { FuelEntryType } from '../model/fuelForm';
-import { gradeConclusion, gradeCosts } from '../model/gradeConclusion';
+import { gradeConclusion } from '../model/gradeConclusion';
 import { AlertCard } from './AlertCard';
 import { BarChart } from './charts/BarChart';
 import { LineChart } from './charts/LineChart';
@@ -36,7 +36,6 @@ function Summary({
   stats,
   fuelType,
   multiType,
-  entries,
   currency,
   period,
   locale,
@@ -45,7 +44,6 @@ function Summary({
   stats: FuelStats;
   fuelType: FuelEntryType | null;
   multiType: boolean;
-  entries: FuelEntry[];
   currency: string;
   period: FuelPeriod;
   locale: string;
@@ -64,7 +62,7 @@ function Summary({
   const bars = monthlyBars(stats.monthly, period, today);
   const avg = current?.avgConsumption ?? null;
   const avgText = avg === null ? null : formatConsumption(avg, type, locale);
-  const number = avgText === null ? '' : avgText.slice(0, avgText.length - consumptionUnit(type).length).trim();
+  const number = avg === null ? '' : decimal(avg, 1, locale);
   const unitLabel = multiType ? `${consumptionUnit(type)} · ${en.fuelLog.type[type]}` : consumptionUnit(type);
   const previous = period === 'all' ? null : s.previousPeriod[period];
   const delta = previous === null ? null : consumptionDelta(avg, current?.previousAvgConsumption ?? null);
@@ -85,7 +83,6 @@ function Summary({
   const partialBar = bars.find((b) => b.partial);
 
   const grades = current?.gradeComparison ?? [];
-  const costs = gradeCosts(grades, entries, type);
 
   return (
     <>
@@ -180,13 +177,7 @@ function Summary({
       ) : null}
 
       {grades.length > 0 ? (
-        <GradeComparisonCard
-          rows={grades}
-          format={(v) => consumption(v)}
-          costs={costs}
-          formatCost={(v) => formatRate(v, currency, 'km', locale)}
-          conclusion={gradeConclusion(grades, costs)}
-        />
+        <GradeComparisonCard rows={grades} format={(v) => consumption(v)} conclusion={gradeConclusion(grades)} />
       ) : null}
     </>
   );
@@ -218,7 +209,7 @@ export function FuelScreen({ vin }: { vin: string }) {
 
   if (stats.isError && !stats.data) {
     return (
-      <Screen header={header}>
+      <Screen header={header} footer={footer}>
         <ErrorState
           title={en.fuelLog.loadError}
           onRetry={() => {
@@ -231,7 +222,7 @@ export function FuelScreen({ vin }: { vin: string }) {
   }
   if (stats.isPending || entries.isPending) {
     return (
-      <Screen header={header}>
+      <Screen header={header} footer={footer}>
         <View accessible accessibilityLabel={en.common.loading} style={{ gap: tokens.space['space-3'] }}>
           <Skeleton height={44} />
           <Skeleton height={200} />
@@ -268,7 +259,6 @@ export function FuelScreen({ vin }: { vin: string }) {
         stats={stats.data}
         fuelType={shownType}
         multiType={types.length > 1}
-        entries={list}
         currency={currency}
         period={period}
         locale={locale}
@@ -321,7 +311,7 @@ export function FuelScreen({ vin }: { vin: string }) {
   ) : undefined;
 
   return (
-    <Screen header={header} footer={footer}>
+    <Screen bare header={header} footer={footer}>
       <FlatList
         testID="fuel-list"
         data={list}
@@ -334,7 +324,7 @@ export function FuelScreen({ vin }: { vin: string }) {
         ListFooterComponent={footerRow}
         onEndReached={loadMore}
         onEndReachedThreshold={0.5}
-        contentContainerStyle={{ paddingBottom: tokens.space['space-6'] }}
+        contentContainerStyle={{ paddingHorizontal: tokens.space['space-4'], paddingTop: tokens.space['space-4'], paddingBottom: tokens.space['space-6'] }}
       />
     </Screen>
   );

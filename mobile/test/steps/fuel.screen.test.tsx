@@ -211,6 +211,7 @@ test('an error retries', async () => {
   });
   const retry = await screen.findByRole('button', { name: en.common.retry });
   expect(screen.getByText(en.fuelLog.loadError)).toBeTruthy();
+  expect(screen.getByRole('button', { name: en.fuelLog.addFuel })).toBeTruthy();
   await fireEvent.press(retry);
   expect(await loaded()).toBeTruthy();
   expect(fake.callsTo('getFuelStats').length).toBeGreaterThanOrEqual(2);
@@ -252,10 +253,15 @@ test('older fill-ups load as you scroll: no Load more button, a caption while th
   const fake = await open(seed(fullStats(), entries));
   await loaded();
   expect(screen.getByText(s.olderLoad)).toBeTruthy();
+  expect((screen.getByTestId('fuel-list').props.data as unknown[]).length).toBe(30);
   expect(screen.queryByRole('button', { name: /show more|load more/i })).toBeNull();
   await fireEvent(screen.getByTestId('fuel-list'), 'onEndReached');
   await waitFor(() => expect(fake.callsTo('listFuelEntries')).toHaveLength(2));
   await waitFor(() => expect(screen.queryByText(s.olderLoad)).toBeNull());
+  // The list is virtualised, so the second page's rows are checked in its data: the oldest fill-up is only there.
+  const rows = screen.getByTestId('fuel-list').props.data as { id: string }[];
+  expect(rows).toHaveLength(35);
+  expect(rows.some((r) => r.id === entries[0].id)).toBe(true);
 });
 
 test('a point on the consumption chart opens that fill-up', async () => {

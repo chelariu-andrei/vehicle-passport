@@ -190,11 +190,14 @@ defineFeature(feature, (test) => {
 
   test('Fill-ups load as you scroll', ({ given, when, then, and }) => {
     let calls: () => number = () => 0;
+    let oldest = '';
     given('a diesel car with 35 fill-ups', () =>
       withCar('DIESEL', (api) => {
-        api.state.fuel[SAMPLE_VIN] = Array.from({ length: 35 }, (_, i) =>
+        const all = Array.from({ length: 35 }, (_, i) =>
           aFuelEntry({ date: `2026-${String(1 + Math.floor(i / 28)).padStart(2, '0')}-${String(1 + (i % 28)).padStart(2, '0')}`, odometerKm: 10000 + i * 500 }),
         );
+        oldest = all[0].id;
+        api.state.fuel[SAMPLE_VIN] = all;
       }),
     );
     when('I open Fuel', async () => {
@@ -204,10 +207,14 @@ defineFeature(feature, (test) => {
     then('the caption says older fill-ups load as you scroll and there is no Load more button', async () => {
       expect(await screen.findByText(s.olderLoad)).toBeTruthy();
       expect(screen.queryByRole('button', { name: /show more|load more/i })).toBeNull();
+      expect((screen.getByTestId('fuel-list').props.data as unknown[]).length).toBe(30);
     });
     and('scrolling to the end loads the next page', async () => {
       await fireEvent(screen.getByTestId('fuel-list'), 'onEndReached');
       await waitFor(() => expect(calls()).toBe(2));
+      await waitFor(() => expect((screen.getByTestId('fuel-list').props.data as unknown[]).length).toBe(35));
+      // The list is virtualised, so the second page's rows are checked in its data.
+      expect((screen.getByTestId('fuel-list').props.data as { id: string }[]).some((r) => r.id === oldest)).toBe(true);
     });
   });
 
