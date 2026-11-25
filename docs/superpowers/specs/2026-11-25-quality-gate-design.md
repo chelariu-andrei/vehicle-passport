@@ -59,6 +59,11 @@ installed on; nothing in it may be specific to this repository.
 
 ## 4. Approaches (decided)
 
+0. **Database.** Postgres was dropped by the user as too heavy for a single-user local tool. **Picked an embedded
+   SQLite file** (one file in a volume, easy to inspect/back up/reset). H2 file mode is the fallback if no SQLite
+   JDBC/Hibernate combination works on Quarkus 3.40 + Java 25 (verified first thing in plan Task 1). Persistence
+   stays behind `port/out`, so the choice is isolated to `infrastructure/persistence` and the migrations.
+
 1. **Where the analysis runs.** Considered (a) a GitHub Action that runs the tools in CI and uploads reports to the App,
    (b) the App runs everything itself. **Picked (b)** by the user: a pure GitHub App, install-and-go, no workflow
    files in target repos.
@@ -76,7 +81,7 @@ installed on; nothing in it may be specific to this repository.
 GitHub ──webhook──▶ forwarder (smee-client container) ──▶ App (Quarkus, :8787, 127.0.0.1)
                                                             │  verify signature, enqueue job
                                                             ▼
-                                          Postgres (jobs, runs, findings, evidence)
+                                          SQLite file (jobs, runs, findings, evidence)
                                                             │  worker picks job
                                                             ▼
                          clone @SHA (installation token, host-side) → workspace volume
@@ -115,7 +120,7 @@ idempotent on (repo, SHA, trigger).
 
 ### 5.3 Jobs and execution
 
-- Job queue = Postgres table (`queued → running → succeeded | failed | cancelled`), polled by a worker. Concurrency
+- Job queue = SQLite table (`queued → running → succeeded | failed | cancelled`), polled by a worker. Concurrency
   default **1** (Maven is heavy), configurable.
 - A new SHA for the same PR **cancels** queued/running jobs for older SHAs of that PR (Check run marked `cancelled`).
 - A run needs its baseline: if the PR's base SHA (merge-base of base branch and head) has no successful run, a job for
@@ -378,7 +383,7 @@ quality-gate/
   contracts/openapi.yaml
   runner/              Dockerfiles for analysis images (temurin 17/21/25 + Maven + pinned plugins pre-fetched)
   presets/             default checkstyle.xml, pmd-ruleset.xml
-  compose.yml          app, postgres, forwarder; volumes: qg-db, qg-m2, qg-workspaces
+  compose.yml          app, forwarder; volumes: qg-data (SQLite file), qg-m2, qg-workspaces
   README.md            setup, branch protection, troubleshooting
 .quality.yml           config for vehicle-passport itself (modules: [server], java 25)
 ```
@@ -388,7 +393,7 @@ quality-gate/
 - Unit: each adapter parses **real** report fixtures (captured from running the tools on `server/`); severity and
   category mapping; fingerprint stability (same finding after inserting lines above it; different when the line
   content changes); baseline diff; gate; scoring; `.quality.yml` validation; webhook signature verification.
-- Integration (`@QuarkusTest`, Testcontainers Postgres, WireMock for the GitHub API): webhook → job → (fake runner
+- Integration (`@QuarkusTest`, temp-file SQLite, WireMock for the GitHub API): webhook → job → (fake runner
   returning fixture reports) → findings persisted → Check run calls with expected payloads; reconciliation; cancel on
   new SHA.
 - Runner integration test (tagged, needs Docker): analyze a tiny fixture Maven project in the real image and assert
@@ -399,7 +404,7 @@ quality-gate/
 
 - Exact pinned tool and plugin versions (must support Java 25; record them in one config place).
 - How plugin parameters without CLI properties are injected (§5.4).
-- Queue polling vs Postgres LISTEN/NOTIFY; htmx/Qute page structure; inline-SVG chart rendering details.
+- Queue polling interval; htmx/Qute page structure; inline-SVG chart rendering details.
 - DB schema details beyond the model above (tables: installation, repository, job, analysis_run, finding,
   raw_report, app_credentials).
 - Remediation hint table content (start small: top rules seen on `vehicle-passport`).

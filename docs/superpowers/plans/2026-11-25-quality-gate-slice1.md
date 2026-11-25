@@ -7,13 +7,13 @@ ArchUnit in ephemeral Docker containers. It normalizes findings with stable fing
 findings (hybrid diff scope), posts a GitHub Check, and shows reports in a localhost dashboard with a JSON/SARIF API.
 
 **Architecture:** One Quarkus app (`quality-gate/app`, package `dev.qualitygate`) with feature-first hexagonal packages:
-`config`, `finding`, `analysis`, `github`, `report`, plus `shared`. Postgres holds jobs, runs, findings and evidence.
-The app runs in Docker Compose next to Postgres and a smee forwarder. It drives analysis containers through the host
+`config`, `finding`, `analysis`, `github`, `report`, plus `shared`. An embedded SQLite file holds jobs, runs, findings and evidence.
+The app runs in Docker Compose next to a smee forwarder. It drives analysis containers through the host
 Docker socket, and both share a named workspace volume.
 
-**Tech Stack:** Java 25, Quarkus 3.40.1.1 (rest-jackson, hibernate-orm-panache, flyway, jdbc-postgresql, qute,
+**Tech Stack:** Java 25, Quarkus 3.40.1.1 (rest-jackson, hibernate-orm-panache, flyway, a SQLite JDBC driver + Hibernate community dialect (or `jdbc-h2` as fallback, see Task 1), qute,
 scheduler, smallrye-jwt-build, rest-client-jackson), jackson-dataformat-yaml, ArchUnit 1.5.1, JUnit 5, AssertJ,
-WireMock, Testcontainers Postgres, htmx (pinned, vendored), Docker CLI, git CLI, smee-client.
+WireMock, temp-file SQLite for tests, htmx (pinned, vendored), Docker CLI, git CLI, smee-client.
 
 **Spec:** `docs/superpowers/specs/2026-11-25-quality-gate-design.md`. Read it before any task; section refs (§) below
 point into it.
@@ -121,7 +121,7 @@ quality-gate/
   `app/src/test/java/dev/qualitygate/HealthIT.java`, `quality-gate/contracts/openapi.yaml` (info + empty paths)
 
 **Interfaces:**
-- Produces: Maven module at `quality-gate/app`. `%test` profile uses Testcontainers Postgres 17 via devservices.
+- Produces: Maven module at `quality-gate/app`. Database is an embedded SQLite file (`qg.data-dir`, default `./data/quality-gate.db`; in compose a volume `qg-data`). Tests use a temp file, so there are no Testcontainers. **Spike first:** before anything else, prove that Quarkus 3.40.1.1 + Java 25 + Flyway + Hibernate ORM/Panache work against SQLite (candidate: `org.xerial:sqlite-jdbc` with Hibernate's community SQLite dialect, or a Quarkiverse JDBC SQLite extension if one exists for 3.40). If it does not, switch to `quarkus-jdbc-h2` in file mode and record the choice in `toolset.properties` comments. Either way the schema below must run on both: no `jsonb`, no `uuid` type, no `FOR UPDATE SKIP LOCKED`.
   `quarkus.http.host=127.0.0.1`, `quarkus.http.port=8787`. Config prefix `qg.` (`@ConfigMapping QgConfig`:
   `secretKey`, `workspaceVolume`, `cacheVolume`, `runnerImagePrefix`, `analysisTimeout` (Duration, default 20m),
   `memory` ("4g"), `cpus` ("2"), `concurrency` (1), `reconcileInterval` ("10m"), `publicDashboardUrl`
@@ -132,8 +132,8 @@ quality-gate/
   - `repository(id, installation_id, owner, name, default_branch, active)`
   - `job(id uuid, repository_id, sha, trigger, pr_number, pr_base_sha, pr_head_repo_fork, config_key, status, depends_on_job_id, check_run_id, created_at, started_at, finished_at, error)`
     with a unique index on `(repository_id, sha, trigger_kind, coalesce(pr_number,0), config_key)` where status not in ('cancelled')
-  - `analysis_run(id uuid, job_id, repository_id, sha, ref, pr_number, base_run_id, baseline_sha, config_key, config_snapshot text, config_hash, toolset_version, tool_versions jsonb, status, gate, scores jsonb, kloc numeric, log text, started_at, finished_at)`
-  - `finding(id uuid, run_id, fingerprint, tool, rule, rule_url, category, severity, file, line, end_line, message, baseline_status, in_diff, gating, first_seen_sha, first_seen_at, auto_fixable, evidence jsonb, remediation)`
+  - `analysis_run(id uuid, job_id, repository_id, sha, ref, pr_number, base_run_id, baseline_sha, config_key, config_snapshot text, config_hash, toolset_version, tool_versions text /*JSON*/, status, gate, scores text /*JSON*/, kloc numeric, log text, started_at, finished_at)`
+  - `finding(id uuid, run_id, fingerprint, tool, rule, rule_url, category, severity, file, line, end_line, message, baseline_status, in_diff, gating, first_seen_sha, first_seen_at, auto_fixable, evidence text /*JSON*/, remediation)`
     with an index on `(run_id, fingerprint)`
   - `raw_report(id, run_id, tool, name, content bytea)`
 - ArchitectureTest: the same rules as `server/…/ArchitectureTest.java` (domain purity, api ↛ infrastructure, no
@@ -349,7 +349,7 @@ Each task follows the steps: failing test → run (`-Dtest=<Name>Test`, FAIL) �
 - Create: `analysis/domain/model/{Job,JobStatus,Trigger,Run,RunStatus,ConfigKey}.java`,
   `analysis/application/port/out/{JobQueuePort,RunStorePort}.java`, `analysis/infrastructure/persistence/**`
   (entities, Panache repositories, mappers)
-- Test: `analysis/infrastructure/persistence/PersistenceIT.java` (`@QuarkusTest`, Testcontainers)
+- Test: `analysis/infrastructure/persistence/PersistenceIT.java` (`@QuarkusTest`, temp-file SQLite)
 
 **Interfaces:**
 - Produces:
@@ -360,7 +360,7 @@ Each task follows the steps: failing test → run (`-Dtest=<Name>Test`, FAIL) �
     config is resolved; the unique index then uses `''`.
   - `JobQueuePort`:
     - `Optional<Job> enqueueIfAbsent(Job)`: idempotent, returns empty when it is a duplicate.
-    - `Optional<Job> claimNext()`: `FOR UPDATE SKIP LOCKED`, only QUEUED jobs whose `dependsOn` is null or terminal.
+    - `Optional<Job> claimNext()`: one `UPDATE … WHERE id = (select …) AND status='QUEUED'` in a transaction (concurrency is 1, no row locking needed), only QUEUED jobs whose `dependsOn` is null or terminal.
     - `void cancelSupersededForPr(long repoId, int pr, String keepSha)`
     - `void complete(UUID, JobStatus, String error)`
     - `void attachCheckRun(UUID, long)`
@@ -693,14 +693,13 @@ Each task follows the steps: failing test → run (`-Dtest=<Name>Test`, FAIL) �
 
 **Interfaces:**
 - `compose.yml` services:
-  - `db`: postgres:17, volume `qg-db`
-  - `app`: built from `app/Dockerfile`; mounts `/var/run/docker.sock`, `qg-workspaces:/workspaces`; env
+  - `app`: built from `app/Dockerfile`; mounts `qg-data:/data` (SQLite file),  `/var/run/docker.sock`, `qg-workspaces:/workspaces`; env
     `QG_SECRET_KEY` and `QG_WORKSPACE_VOLUME=quality-gate_qg-workspaces` (the compose-prefixed name, so sibling
     containers mount the same volume); `127.0.0.1:8787:8787`
   - `forwarder`: node image running a pinned `smee-client` with `--target http://app:8787/webhooks/github`, URL from
     `app:/setup/smee-url`, restarting until set
   - `runner-build`: profile `build`, builds the `qg-runner:25-<v>` and `21`/`17` images
-  - Volumes: `qg-db`, `qg-m2`, `qg-workspaces`
+  - Volumes: `qg-data`, `qg-m2`, `qg-workspaces`
 - Root `.quality.yml` for vehicle-passport: `java.version: 25`, `modules: [server]`, `fail_on: MAJOR`, all four tools
   on with preset `default`.
 - README: prerequisites (Docker Desktop), `docker compose --profile build build`, `docker compose up -d`,
