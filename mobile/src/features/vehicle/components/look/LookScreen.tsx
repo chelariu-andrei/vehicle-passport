@@ -3,10 +3,10 @@ import { useState } from 'react';
 
 import { useErrorMessage } from '@/shared/api';
 import { ActionBar, AppBar, ErrorState, Screen, Skeleton, Text } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
 import { useBack } from '@/shared/navigation/useBack';
 import { lookOf } from '@/shared/viewer';
 import type { Look } from '@/shared/viewer';
+import { useStrings } from '@/shared/i18n';
 
 import { useSaveLook } from '../../api/useSaveLook';
 import { useVehicle } from '../../api/useVehicles';
@@ -14,6 +14,7 @@ import type { VehicleResponse } from '../../api/useVehicles';
 import { LookEditor } from './LookEditor';
 
 function Editor({ car }: { car: VehicleResponse }) {
+  const s = useStrings();
   const errorMessage = useErrorMessage();
   const back = useBack('/');
   const focused = useIsFocused();
@@ -22,8 +23,8 @@ function Editor({ car }: { car: VehicleResponse }) {
   return (
     <Screen
       scroll
-      header={<AppBar onBack={back} title={en.look.title} />}
-      footer={<ActionBar primary={{ title: en.look.save, loading: save.isPending, onPress: () => save.mutate(look, { onSuccess: back }) }} />}
+      header={<AppBar onBack={back} title={s.look.title} />}
+      footer={<ActionBar primary={{ title: s.look.save, loading: save.isPending, onPress: () => save.mutate(look, { onSuccess: back }) }} />}
     >
       <LookEditor look={look} onChange={setLook} active={focused} />
       {save.isError ? (
@@ -37,11 +38,12 @@ function Editor({ car }: { car: VehicleResponse }) {
 
 /** Changing the look of a car that is already in the garage. */
 export function LookScreen({ vin }: { vin: string }) {
+  const s = useStrings();
   const back = useBack('/');
   const vehicle = useVehicle(vin);
   if (vehicle.data) return <Editor key={vehicle.data.vin} car={vehicle.data} />;
   return (
-    <Screen header={<AppBar onBack={back} title={en.look.title} />}>
+    <Screen header={<AppBar onBack={back} title={s.look.title} />}>
       {vehicle.isError ? <ErrorState onRetry={() => void vehicle.refetch()} /> : <Skeleton height={160} />}
     </Screen>
   );

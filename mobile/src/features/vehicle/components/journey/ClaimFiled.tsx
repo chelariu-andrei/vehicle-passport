@@ -1,14 +1,15 @@
 import { Text } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
+import { useStrings } from '@/shared/i18n';
 
 /** The body of the claim-filed screen; the screen supplies the bar with "Done". */
 export function ClaimFiled() {
+  const s = useStrings();
   return (
     <>
       <Text variant="display-xl" accessibilityRole="header">
-        {en.vehicleForm.filedTitle}
+        {s.vehicleForm.filedTitle}
       </Text>
-      <Text variant="body-lg">{en.vehicleForm.filedBody}</Text>
+      <Text variant="body-lg">{s.vehicleForm.filedBody}</Text>
     </>
   );
 }

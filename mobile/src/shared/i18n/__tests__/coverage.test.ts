@@ -25,10 +25,18 @@ export const COVERED_NAMESPACES: readonly string[] = [
   'evidence',
   'viewer',
   'look',
+  'cars',
+  'garage',
+  'vehicleForm',
+  'journey',
+  'vehicle',
+  'timeline',
+  'claims',
+  'fuel',
 ];
 
 /** Dotted paths whose Romanian text may equal the English one (brand names, units, codes). */
-const IDENTICAL_OK: readonly string[] = ['signInMethods.apple', 'signInMethods.google', 'settings.language.ro', 'settings.language.en', 'settings.units.EUR', 'look.body.HATCHBACK', 'look.body.SUV', 'look.body.COUPE', 'look.wheels.AERO'];
+const IDENTICAL_OK: readonly string[] = ['signInMethods.apple', 'signInMethods.google', 'settings.language.ro', 'settings.language.en', 'settings.units.EUR', 'look.body.HATCHBACK', 'look.body.SUV', 'look.body.COUPE', 'look.wheels.AERO', 'vehicleForm.vin', 'vehicleForm.model', 'timeline.cost', 'timeline.noDistance', 'fuel.ELECTRIC'];
 
 type Tree = Record<string, unknown>;
 const isTree = (value: unknown): value is Tree => typeof value === 'object' && value !== null && !Array.isArray(value);

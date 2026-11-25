@@ -6,6 +6,7 @@ import { fireEvent, screen, waitFor, within } from 'expo-router/testing-library'
 import { defineFeature, loadFeature, setJestCucumberConfiguration } from 'jest-cucumber';
 
 import { lockedEvents, maxEventDate } from '@/features/event';
+import { formatNumber } from '@/shared/i18n/format';
 import { en } from '@/shared/i18n/en';
 
 import type { FakeApi } from '../fake-api';
@@ -103,7 +104,7 @@ defineFeature(feature, (test) => {
       await waitFor(() => expect(fake.callsTo('getTimeline')).toHaveLength(3));
       // Event 200 is the newest, at 1200 km.
       const facts = await screen.findByTestId('car-facts');
-      await waitFor(() => expect(within(facts).getByText(en.garage.odometer(1200))).toBeTruthy());
+      await waitFor(() => expect(within(facts).getByText(en.garage.odometer('1,200'))).toBeTruthy());
     });
     and('every page was requested with order "desc"', () => {
       for (const call of fake.callsTo('getTimeline')) expect(call.path).toContain('order=desc');
@@ -123,7 +124,7 @@ defineFeature(feature, (test) => {
     });
     then(/^the car shows (\d+) km$/, async (km: string) => {
       const facts = await screen.findByTestId('car-facts');
-      await waitFor(() => expect(within(facts).getByText(en.garage.odometer(Number(km)))).toBeTruthy());
+      await waitFor(() => expect(within(facts).getByText(en.garage.odometer(formatNumber('en', Number(km))))).toBeTruthy());
     });
   });
 

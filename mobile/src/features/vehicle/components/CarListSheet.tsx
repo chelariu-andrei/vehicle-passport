@@ -2,8 +2,8 @@ import { useRouter } from 'expo-router';
 import { AccessibilityInfo, Modal, Pressable, ScrollView, View } from 'react-native';
 
 import { Icon, Text, tokens, useTheme } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
 import { CarSilhouette, lookOf } from '@/shared/viewer';
+import { useStrings } from '@/shared/i18n';
 
 import { useActiveCar } from '../api/useActiveCar';
 import { useLocalClaims } from '../api/useLocalClaims';
@@ -18,6 +18,7 @@ export const plateOrVin = (car: { plate?: string | null; vin: string }) => car.p
  * the one live stage belongs to the Car tab. Closes by tapping outside.
  */
 export function CarListSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  const s = useStrings();
   const router = useRouter();
   const { colors, scheme } = useTheme();
   const { car: active, cars, select } = useActiveCar();
@@ -27,7 +28,7 @@ export function CarListSheet({ visible, onClose }: { visible: boolean; onClose: 
   const choose = (vin: string, name: string) => {
     select(vin);
     onClose();
-    AccessibilityInfo.announceForAccessibility(en.cars.nowShowing(name));
+    AccessibilityInfo.announceForAccessibility(s.cars.nowShowing(name));
   };
   const add = () => {
     onClose();
@@ -37,7 +38,7 @@ export function CarListSheet({ visible, onClose }: { visible: boolean; onClose: 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: colors.scrim }}>
-        <Pressable accessibilityLabel={en.common.dismiss} style={{ flex: 1 }} onPress={onClose} />
+        <Pressable accessibilityLabel={s.common.dismiss} style={{ flex: 1 }} onPress={onClose} />
         <View
           accessibilityViewIsModal
           style={{
@@ -51,7 +52,7 @@ export function CarListSheet({ visible, onClose }: { visible: boolean; onClose: 
           }}
         >
           <Text variant="title-lg" accessibilityRole="header">
-            {en.cars.title}
+            {s.cars.title}
           </Text>
           <ScrollView contentContainerStyle={{ gap: tokens.space['space-2'] }}>
             {cars.map((car) => {
@@ -83,12 +84,12 @@ export function CarListSheet({ visible, onClose }: { visible: boolean; onClose: 
             ))}
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={en.cars.add}
+              accessibilityLabel={s.cars.add}
               onPress={add}
               style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: tokens.space['space-3'] }}
             >
               <Icon name="plus" />
-              <Text variant="title">{en.cars.add}</Text>
+              <Text variant="title">{s.cars.add}</Text>
             </Pressable>
           </ScrollView>
         </View>

@@ -13,8 +13,14 @@ describe('i18n', () => {
   });
 
   it('missingRoKeyFallsBackToEn', () => {
-    expect('cars' in ro).toBe(false);
-    expect(translate('ro', 'cars.add')).toBe(en.cars.add);
+    // Romanian is complete now, so the safety net is shown with a Romanian overlay that lacks `cars`.
+    jest.isolateModules(() => {
+      jest.doMock('../ro', () => ({ ro: { account: { signOut: 'Deconectare' } } }));
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const partial = require('../index') as typeof import('../index');
+      expect(partial.translate('ro', 'cars.add')).toBe(en.cars.add);
+      expect(partial.translate('ro', 'account.signOut')).toBe('Deconectare');
+    });
     expect(translate('ro', 'account.signOut')).toBe(ro.account?.signOut);
     expect(translate('ro', 'account.signOut')).not.toBe(en.account.signOut);
   });
@@ -39,5 +45,25 @@ describe('Romanian counts', () => {
   it('counts the days left on a document the same way', () => {
     const expiresIn = ro.event!.validity!.expiresIn!;
     expect([0, 1, 12, 20, 101].map(expiresIn)).toEqual(['Expiră în 0 zile', 'Expiră în 1 zi', 'Expiră în 12 zile', 'Expiră în 20 de zile', 'Expiră în 101 zile']);
+  });
+});
+
+describe('Romanian vehicle counts', () => {
+  const counts = [0, 1, 2, 19, 20, 101, 119, 120];
+  it('counts pending ownership claims', () => {
+    expect(counts.map(ro.vehicle!.claimsBanner!)).toEqual([
+      '0 cereri de proprietate în așteptare',
+      '1 cerere de proprietate în așteptare',
+      '2 cereri de proprietate în așteptare',
+      '19 cereri de proprietate în așteptare',
+      '20 de cereri de proprietate în așteptare',
+      '101 cereri de proprietate în așteptare',
+      '119 cereri de proprietate în așteptare',
+      '120 de cereri de proprietate în așteptare',
+    ]);
+  });
+
+  it('counts the events under the History tab title', () => {
+    expect([1, 2, 20].map(ro.timeline!.tabSubtitle!)).toEqual(['Istoric · 1 eveniment', 'Istoric · 2 evenimente', 'Istoric · 20 de evenimente']);
   });
 });

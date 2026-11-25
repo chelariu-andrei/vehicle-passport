@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { Pressable, View, useWindowDimensions } from 'react-native';
 
 import { Text, tokens, useTheme } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
 import { CarViewer } from '@/shared/viewer';
 import type { Look } from '@/shared/viewer';
+import { useStrings } from '@/shared/i18n';
 
 import { GlassPanel } from './GlassPanel';
 import { PaintPanel } from './PaintPanel';
@@ -19,6 +19,7 @@ const STAGE_SHARE = 0.28;
 
 /** The stage on top, five topics under it, one panel at a time. */
 export function LookEditor({ look, onChange, active }: { look: Look; onChange: (next: Look) => void; active: boolean }) {
+  const s = useStrings();
   const { colors } = useTheme();
   const { height } = useWindowDimensions();
   const [topic, setTopic] = useState<Topic>('shape');
@@ -29,14 +30,14 @@ export function LookEditor({ look, onChange, active }: { look: Look; onChange: (
         <CarViewer look={look} view={TOPIC_VIEW[topic]} active={active} />
       </View>
       <Text variant="caption" color="ink-muted" style={{ textAlign: 'center' }}>
-        {en.look.illustrative}
+        {s.look.illustrative}
       </Text>
       <View accessibilityRole="tablist" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space['space-2'] }}>
         {TOPICS.map((t) => (
           <Pressable
             key={t}
             accessibilityRole="tab"
-            accessibilityLabel={en.look.topics[t]}
+            accessibilityLabel={s.look.topics[t]}
             accessibilityState={{ selected: t === topic }}
             onPress={() => setTopic(t)}
             style={{
@@ -48,7 +49,7 @@ export function LookEditor({ look, onChange, active }: { look: Look; onChange: (
             }}
           >
             <Text variant="label" color={t === topic ? 'ink' : 'ink-muted'}>
-              {en.look.topics[t]}
+              {s.look.topics[t]}
             </Text>
           </Pressable>
         ))}

@@ -4,9 +4,9 @@ import { View } from 'react-native';
 
 import { useErrorMessage, forgetVehicle, useRefetchOnFocus } from '@/shared/api';
 import { AppBar, AsyncList, Button, Card, ConfirmSheet, Screen, Text, toast, tokens } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
 import { goToGarage } from '@/shared/navigation/goToGarage';
 import { useBack } from '@/shared/navigation/useBack';
+import { useStrings } from '@/shared/i18n';
 
 import { useApproveClaim, useClaims, useRejectClaim } from '../api/useClaims';
 import type { PendingClaim } from '../api/useClaims';
@@ -17,6 +17,7 @@ const formatDate = (iso: string) =>
   new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
 export function ClaimsScreen({ vin }: { vin: string }) {
+  const s = useStrings();
   const errorMessage = useErrorMessage();
   const queryClient = useQueryClient();
   const claims = useClaims(vin);
@@ -54,7 +55,7 @@ export function ClaimsScreen({ vin }: { vin: string }) {
   return (
     <Screen header={<AppBar onBack={back} />}>
       <Text variant="display-xl" accessibilityRole="header">
-        {en.claims.title}
+        {s.claims.title}
       </Text>
       <AsyncList
         query={claims}
@@ -62,25 +63,25 @@ export function ClaimsScreen({ vin }: { vin: string }) {
         keyExtractor={(claim) => claim.claimId}
         renderItem={({ item }) => (
           <Card style={{ gap: tokens.space['space-3'] }}>
-            <Text variant="title">{en.claims.filed(formatDate(item.filedAt))}</Text>
+            <Text variant="title">{s.claims.filed(formatDate(item.filedAt))}</Text>
             <View style={{ gap: tokens.space['space-2'] }}>
-              <Button title={en.claims.approve} onPress={() => setDeciding({ kind: 'approve', claim: item })} />
-              <Button kind="danger" title={en.claims.reject} onPress={() => setDeciding({ kind: 'reject', claim: item })} />
+              <Button title={s.claims.approve} onPress={() => setDeciding({ kind: 'approve', claim: item })} />
+              <Button kind="danger" title={s.claims.reject} onPress={() => setDeciding({ kind: 'reject', claim: item })} />
             </View>
           </Card>
         )}
         empty={
           <Text color="ink-muted" style={{ textAlign: 'center', paddingTop: tokens.space['space-8'] }}>
-            {en.claims.empty}
+            {s.claims.empty}
           </Text>
         }
       />
       <ConfirmSheet
         visible={deciding !== null}
-        title={approving ? en.claims.approveTitle : en.claims.rejectTitle}
-        body={approving ? en.claims.approveBody : en.claims.rejectBody}
-        confirmLabel={approving ? en.claims.approveConfirm : en.claims.rejectConfirm}
-        dismissLabel={approving ? en.claims.approveLater : en.claims.rejectKeep}
+        title={approving ? s.claims.approveTitle : s.claims.rejectTitle}
+        body={approving ? s.claims.approveBody : s.claims.rejectBody}
+        confirmLabel={approving ? s.claims.approveConfirm : s.claims.rejectConfirm}
+        dismissLabel={approving ? s.claims.approveLater : s.claims.rejectKeep}
         danger
         onConfirm={confirm}
         onCancel={() => setDeciding(null)}

@@ -7,10 +7,10 @@ import { AccessibilityInfo, Animated } from 'react-native';
 import { useErrorMessage, isApiError } from '@/shared/api';
 import { useSession } from '@/shared/auth/session';
 import { ActionBar, AppBar, Button, Screen, Text, tokens } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
 import { useBack } from '@/shared/navigation/useBack';
 import { NEUTRAL_LOOK } from '@/shared/viewer';
 import type { Look } from '@/shared/viewer';
+import { useStrings } from '@/shared/i18n';
 
 import { useActiveCar } from '../../api/useActiveCar';
 import { useJourneyDraft } from '../../api/useJourneyDraft';
@@ -79,6 +79,7 @@ function useReduceMotion(): boolean {
 type DraftApi = ReturnType<typeof useJourneyDraft>;
 
 function Journey({ auto, initial, draft }: { auto: boolean; initial: JourneyDraft; draft: DraftApi }) {
+  const s = useStrings();
   const errorMessage = useErrorMessage();
   const navigation = useNavigation<ScreenNavigation>();
   const { status: sessionStatus } = useSession();
@@ -254,13 +255,13 @@ function Journey({ auto, initial, draft }: { auto: boolean; initial: JourneyDraf
   const footer =
     step === 'vin' ? (
       <ActionBar
-        primary={{ title: en.journey.continue, disabled: !isVin(vin), onPress: toDetails }}
-        quiet={{ title: en.journey.later, onPress: leaveFromVin }}
+        primary={{ title: s.journey.continue, disabled: !isVin(vin), onPress: toDetails }}
+        quiet={{ title: s.journey.later, onPress: leaveFromVin }}
       />
     ) : step === 'details' ? (
-      <ActionBar primary={{ title: en.journey.submit, loading: register.isPending, onPress: submit }} />
+      <ActionBar primary={{ title: s.journey.submit, loading: register.isPending, onPress: submit }} />
     ) : step === 'claim' ? (
-      <ActionBar primary={{ title: en.journey.done, onPress: leave }} />
+      <ActionBar primary={{ title: s.journey.done, onPress: leave }} />
     ) : undefined;
 
   const progress = step === 'vin' ? 1 : step === 'details' ? 2 : null;
@@ -286,7 +287,7 @@ function Journey({ auto, initial, draft }: { auto: boolean; initial: JourneyDraf
                 {formProblem}
               </Text>
             ) : null}
-            {alreadyMine ? <Button kind="secondary" title={en.journey.viewCar} onPress={viewCar} /> : null}
+            {alreadyMine ? <Button kind="secondary" title={s.journey.viewCar} onPress={viewCar} /> : null}
           </>
         ) : null}
         {step === 'claim' ? <ClaimFiled /> : null}
