@@ -9,7 +9,7 @@ import { Image, Pressable, View } from 'react-native';
 import type { z } from 'zod';
 
 import { EVENT_TYPE_CONFIG, ItpDetailsFields } from '@/features/event';
-import { errorMessage, isApiError, qk } from '@/shared/api';
+import { useErrorMessage, isApiError, qk } from '@/shared/api';
 import { ActionBar, AppBar, Button, ConfirmSheet, ErrorState, Icon, Screen, Skeleton, Text, tokens, useTheme } from '@/shared/design';
 import { en } from '@/shared/i18n/en';
 import { useBack } from '@/shared/navigation/useBack';
@@ -112,6 +112,7 @@ function PhotoPreview({ uri }: { uri: string }) {
 type FormProps = { jobId: string; scan: Scan; local: LocalScanJob | undefined; batchmates: LocalScanJob[] };
 
 function Form({ jobId, scan, local, batchmates }: FormProps) {
+  const errorMessage = useErrorMessage();
   const router = useRouter();
   const queryClient = useQueryClient();
   const confirm = useConfirmScan(jobId, local?.vin);

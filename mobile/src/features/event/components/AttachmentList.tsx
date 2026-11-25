@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 
-import { errorMessage, isApiError } from '@/shared/api';
+import { useErrorMessage, isApiError } from '@/shared/api';
 import { ConfirmSheet, Icon, Text, toast, tokens } from '@/shared/design';
 import { en } from '@/shared/i18n/en';
 
@@ -22,6 +22,7 @@ function rowNames(attachments: AttachmentResponse[]): string[] {
 }
 
 function Row({ vin, eventId, attachment, name, onDelete }: { vin: string; eventId: string; attachment: AttachmentResponse; name: string; onDelete?: () => void }) {
+  const errorMessage = useErrorMessage();
   const open = useOpenAttachment(vin, eventId, attachment.id, name);
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -61,6 +62,7 @@ function Row({ vin, eventId, attachment, name, onDelete }: { vin: string; eventI
  * it shows them under its own "Documents" heading; new files are added there and sent on Save.
  */
 export function AttachmentList({ vin, eventId, count, editable = false, bare = false }: { vin: string; eventId: string; count: number; editable?: boolean; bare?: boolean }) {
+  const errorMessage = useErrorMessage();
   const locked = useIsLocked(eventId);
   const list = useAttachments(vin, eventId, !locked);
   const remove = useDeleteAttachment(vin, eventId);

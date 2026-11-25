@@ -14,12 +14,7 @@ export const ALLOWED_EN_IMPORTERS: readonly string[] = [
   'src/features/deadlines',
   'src/features/auth',
   'src/features/account',
-  'src/shared/design',
   'src/shared/validation',
-  'src/shared/viewer',
-  'src/shared/api',
-  'app/_layout.tsx',
-  'app/dev',
 ];
 
 const root = path.resolve(__dirname, '..');

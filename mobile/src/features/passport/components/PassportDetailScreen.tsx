@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Share, View } from 'react-native';
 
 import { useVehicles } from '@/features/vehicle';
-import { errorMessage, useRefetchOnFocus } from '@/shared/api';
+import { useErrorMessage, useRefetchOnFocus } from '@/shared/api';
 import { ActionBar, AppBar, Button, Card, ConfirmSheet, EmptyState, ErrorState, Screen, Skeleton, Text, toast, tokens } from '@/shared/design';
 import { en } from '@/shared/i18n/en';
 import { useBack } from '@/shared/navigation/useBack';
@@ -52,6 +52,7 @@ function Qr({ passport }: { passport: PassportResponse }) {
 }
 
 function Detail({ passport, header }: { passport: PassportResponse; header: string }) {
+  const errorMessage = useErrorMessage();
   const [confirming, setConfirming] = useState(false);
   const revoke = useRevokePassport(passport.id);
   const pdf = useSavePassportPdf(passport.id, passport.vin);

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { errorMessage } from '@/shared/api';
+import { useErrorMessage } from '@/shared/api';
 import { ActionBar, AppBar, Screen, Text } from '@/shared/design';
 import { en } from '@/shared/i18n/en';
 import { NEUTRAL_LOOK } from '@/shared/viewer';
@@ -12,6 +12,7 @@ import { StepProgress } from './StepProgress';
 
 /** Step 3. The car is already registered; saving is optional and a failure never blocks leaving. */
 export function JourneyLook({ vin, onDone }: { vin: string; onDone: (look: Look) => void }) {
+  const errorMessage = useErrorMessage();
   const [look, setLook] = useState<Look>(NEUTRAL_LOOK);
   const save = useSaveLook(vin);
   return (

@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import { FlatList, RefreshControl, View, type ListRenderItem } from 'react-native';
 
-import { en } from '../../i18n/en';
+import { useStrings } from '../../i18n';
 import { useTheme } from '../theme';
 import { tokens } from '../tokens.generated';
 import { ErrorState } from './ErrorState';
@@ -27,11 +27,12 @@ type Props<T> = {
 const gap = tokens.space['space-3'];
 
 export function AsyncList<T>({ query, data, keyExtractor, renderItem, empty, header }: Props<T>) {
+  const s = useStrings();
   const { colors } = useTheme();
 
   if (query.isPending) {
     return (
-      <View accessible accessibilityLabel={en.common.loading} style={{ gap }}>
+      <View accessible accessibilityLabel={s.common.loading} style={{ gap }}>
         <Skeleton height={96} />
         <Skeleton height={96} />
         <Skeleton height={96} />

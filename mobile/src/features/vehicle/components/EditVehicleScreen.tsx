@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import type { z } from 'zod';
 
-import { errorMessage } from '@/shared/api';
+import { useErrorMessage } from '@/shared/api';
 import { ActionBar, AppBar, ErrorState, Field, Screen, Skeleton, Text } from '@/shared/design';
 import { en } from '@/shared/i18n/en';
 import { useBack } from '@/shared/navigation/useBack';
@@ -20,6 +20,7 @@ type FormInput = z.input<ReturnType<typeof vehicleFormSchema>>;
 type FieldName = 'make' | 'model' | 'year' | 'fuel';
 
 function EditForm({ vehicle }: { vehicle: VehicleResponse }) {
+  const errorMessage = useErrorMessage();
   const update = useUpdateVehicle(vehicle.vin);
   const schema = useMemo(() => vehicleFormSchema(new Date()), []);
   const {

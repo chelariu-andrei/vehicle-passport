@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Image, Pressable, View } from 'react-native';
 
 import { useActiveCar } from '@/features/vehicle';
-import { errorMessage } from '@/shared/api';
+import { useErrorMessage } from '@/shared/api';
 import { ActionBar, AppBar, Button, EmptyState, ErrorState, Screen, Skeleton, Text, tokens } from '@/shared/design';
 import { en } from '@/shared/i18n/en';
 import { MAX_PHOTOS } from '@/shared/media';
@@ -15,6 +15,7 @@ import { PhotoProblem, useUploadScans } from '../api/uploadScans';
 type Photo = { uri: string; width: number; height: number };
 
 function PhotoCapture({ vin }: { vin: string }) {
+  const errorMessage = useErrorMessage();
   const router = useRouter();
   const back = useBack('/scans');
   const upload = useUploadScans();

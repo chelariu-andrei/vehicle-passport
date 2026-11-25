@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { TermsCheckbox } from '@/features/auth';
-import { errorMessage } from '@/shared/api';
+import { useErrorMessage } from '@/shared/api';
 import { signOut } from '@/shared/auth/session';
 import { Button, Screen, Skeleton, Switch, Text, tokens } from '@/shared/design';
 import { useStrings } from '@/shared/i18n';
@@ -12,6 +12,7 @@ import { useMe } from '../api/useMe';
 
 /** Shown until the current terms and privacy are accepted. The app behind it stays closed. */
 export function ConsentGateScreen() {
+  const errorMessage = useErrorMessage();
   const s = useStrings();
   const me = useMe();
   const accept = useAcceptConsent();

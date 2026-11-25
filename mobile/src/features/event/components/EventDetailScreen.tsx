@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
-import { errorMessage, useRefetchOnFocus } from '@/shared/api';
+import { useErrorMessage, useRefetchOnFocus } from '@/shared/api';
 import { ActionBar, AppBar, Button, ConfirmSheet, ErrorState, EvidenceBadge, Screen, Skeleton, Text, toast, tokens } from '@/shared/design';
 import { en } from '@/shared/i18n/en';
 import { useBack } from '@/shared/navigation/useBack';
@@ -17,6 +17,7 @@ import { useIsLocked } from '../model/lockedEvents';
 import type { EventResponse } from '../model/timeline';
 
 function Detail({ vin, event }: { vin: string; event: EventResponse }) {
+  const errorMessage = useErrorMessage();
   const document = useEventDocument(vin, event.id, `invoice-${event.id}`);
 
   return (
@@ -54,6 +55,7 @@ function Detail({ vin, event }: { vin: string; event: EventResponse }) {
 }
 
 export function EventDetailScreen({ vin, eventId }: { vin: string; eventId: string }) {
+  const errorMessage = useErrorMessage();
   const router = useRouter();
   const timeline = useTimeline(vin);
   useRefetchOnFocus(timeline.refetch);

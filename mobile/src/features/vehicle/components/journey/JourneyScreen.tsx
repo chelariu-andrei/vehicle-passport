@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { AccessibilityInfo, Animated } from 'react-native';
 
-import { errorMessage, isApiError } from '@/shared/api';
+import { useErrorMessage, isApiError } from '@/shared/api';
 import { useSession } from '@/shared/auth/session';
 import { ActionBar, AppBar, Button, Screen, Text, tokens } from '@/shared/design';
 import { en } from '@/shared/i18n/en';
@@ -79,6 +79,7 @@ function useReduceMotion(): boolean {
 type DraftApi = ReturnType<typeof useJourneyDraft>;
 
 function Journey({ auto, initial, draft }: { auto: boolean; initial: JourneyDraft; draft: DraftApi }) {
+  const errorMessage = useErrorMessage();
   const navigation = useNavigation<ScreenNavigation>();
   const { status: sessionStatus } = useSession();
   const { select } = useActiveCar();

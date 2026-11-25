@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { View } from 'react-native';
 
-import { errorMessage, forgetVehicle, useRefetchOnFocus } from '@/shared/api';
+import { useErrorMessage, forgetVehicle, useRefetchOnFocus } from '@/shared/api';
 import { AppBar, AsyncList, Button, Card, ConfirmSheet, Screen, Text, toast, tokens } from '@/shared/design';
 import { en } from '@/shared/i18n/en';
 import { goToGarage } from '@/shared/navigation/goToGarage';
@@ -17,6 +17,7 @@ const formatDate = (iso: string) =>
   new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
 export function ClaimsScreen({ vin }: { vin: string }) {
+  const errorMessage = useErrorMessage();
   const queryClient = useQueryClient();
   const claims = useClaims(vin);
   const approve = useApproveClaim(vin);

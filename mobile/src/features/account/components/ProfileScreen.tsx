@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
 import { isApiError } from '@/shared/api';
-import { errorMessage } from '@/shared/api/errorMessage';
+import { useErrorMessage } from '@/shared/api/useErrorMessage';
 import { AppBar, Button, ErrorState, Field, Screen, Skeleton, toast } from '@/shared/design';
 import { useStrings, useValidationMessage } from '@/shared/i18n';
 import { useBack } from '@/shared/navigation/useBack';
@@ -31,6 +31,7 @@ export function ProfileScreen() {
 }
 
 function ProfileForm({ account, header, back }: { account: Me; header: React.ReactElement; back: () => void }) {
+  const errorMessage = useErrorMessage();
   const s = useStrings();
   const localized = useValidationMessage();
   const update = useUpdateProfile();

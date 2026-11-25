@@ -3,7 +3,7 @@ import { File } from 'expo-file-system';
 import { useIsFocused } from 'expo-router';
 import { useEffect, useRef } from 'react';
 
-import { api, errorMessage, isApiError, qk, unwrap } from '@/shared/api';
+import { api, useErrorMessage, isApiError, qk, unwrap } from '@/shared/api';
 import { useSession } from '@/shared/auth/session';
 import { toast } from '@/shared/design';
 import { en } from '@/shared/i18n/en';
@@ -36,6 +36,7 @@ function fileExists(uri: string): boolean {
 
 /** The jobs this phone submitted, each kept up to date by polling while the screen is focused (integration 3.4). */
 export function useScanJobs() {
+  const errorMessage = useErrorMessage();
   const { userId } = useSession();
   const queryClient = useQueryClient();
   const focused = useIsFocused();

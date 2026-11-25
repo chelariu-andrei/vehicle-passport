@@ -5,7 +5,7 @@ import { Modal, Platform, Pressable, useWindowDimensions, View } from 'react-nat
 
 import { DeadlinesRow } from '@/features/deadlines';
 import { FuelCard } from '@/features/fuel';
-import { errorMessage, forgetVehicle, useRefetchOnFocus } from '@/shared/api';
+import { useErrorMessage, forgetVehicle, useRefetchOnFocus } from '@/shared/api';
 import {
   ActionBar,
   ConfirmSheet,
@@ -121,6 +121,7 @@ function Header({ right }: { right?: React.ReactNode }) {
 }
 
 function ActiveCar({ car, onlyCar }: { car: VehicleResponse; onlyCar: boolean }) {
+  const errorMessage = useErrorMessage();
   const router = useRouter();
   const queryClient = useQueryClient();
   const focused = useIsFocused();

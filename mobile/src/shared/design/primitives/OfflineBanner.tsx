@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 
 import { useIsOnline } from '../../api/onlineStatus';
-import { en } from '../../i18n/en';
+import { useStrings } from '../../i18n';
 import { useTheme } from '../theme';
 import { tokens } from '../tokens.generated';
 import { Icon } from './Icon';
@@ -9,6 +9,7 @@ import { Text } from './Text';
 
 /** Non-blocking notice shown while the device is offline. */
 export function OfflineBanner() {
+  const s = useStrings();
   const online = useIsOnline();
   const { colors } = useTheme();
   if (online) return null;
@@ -26,7 +27,7 @@ export function OfflineBanner() {
     >
       <Icon name="alert" size={20} color="ink-muted" />
       <Text variant="body" color="ink-muted">
-        {en.errors.offlineBanner}
+        {s.errors.offlineBanner}
       </Text>
     </View>
   );

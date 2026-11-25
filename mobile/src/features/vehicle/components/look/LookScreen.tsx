@@ -1,7 +1,7 @@
 import { useIsFocused } from 'expo-router';
 import { useState } from 'react';
 
-import { errorMessage } from '@/shared/api';
+import { useErrorMessage } from '@/shared/api';
 import { ActionBar, AppBar, ErrorState, Screen, Skeleton, Text } from '@/shared/design';
 import { en } from '@/shared/i18n/en';
 import { useBack } from '@/shared/navigation/useBack';
@@ -14,6 +14,7 @@ import type { VehicleResponse } from '../../api/useVehicles';
 import { LookEditor } from './LookEditor';
 
 function Editor({ car }: { car: VehicleResponse }) {
+  const errorMessage = useErrorMessage();
   const back = useBack('/');
   const focused = useIsFocused();
   const save = useSaveLook(car.vin);

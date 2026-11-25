@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { en } from '@/shared/i18n/en';
+import { useStrings } from '@/shared/i18n';
 
 import { tokens } from '../tokens.generated';
 import { Icon } from './Icon';
@@ -13,6 +13,7 @@ const TARGET = 44;
 
 /** The top bar. The back chevron appears only when there is somewhere to go back to. */
 export function AppBar({ onBack, title, subtitle, right }: Props) {
+  const s = useStrings();
   return (
     <View
       style={{
@@ -27,7 +28,7 @@ export function AppBar({ onBack, title, subtitle, right }: Props) {
         {onBack ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={en.common.back}
+            accessibilityLabel={s.common.back}
             onPress={onBack}
             hitSlop={4}
             style={{ width: TARGET, height: TARGET, alignItems: 'center', justifyContent: 'center' }}

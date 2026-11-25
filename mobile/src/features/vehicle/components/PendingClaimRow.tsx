@@ -1,6 +1,6 @@
 import { View } from 'react-native';
 
-import { errorMessage } from '@/shared/api';
+import { useErrorMessage } from '@/shared/api';
 import { Button, Card, Text, toast, tokens } from '@/shared/design';
 import { en } from '@/shared/i18n/en';
 
@@ -9,6 +9,7 @@ import type { LocalClaim } from '../model/claimStore';
 
 /** A claim this phone filed and the current owner has not answered. */
 export function PendingClaimRow({ claim }: { claim: LocalClaim }) {
+  const errorMessage = useErrorMessage();
   const withdraw = useWithdrawClaim();
   return (
     <Card style={{ gap: tokens.space['space-3'] }}>

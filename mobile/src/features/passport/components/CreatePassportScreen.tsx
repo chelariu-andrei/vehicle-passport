@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { errorMessage } from '@/shared/api';
+import { useErrorMessage } from '@/shared/api';
 import { ActionBar, AppBar, Card, Icon, Screen, Text, tokens, useTheme } from '@/shared/design';
 import { en } from '@/shared/i18n/en';
 import { useBack } from '@/shared/navigation/useBack';
@@ -19,6 +19,7 @@ const CHOICES: { choice: ExpiryChoice; label: string }[] = [
 ];
 
 export function CreatePassportScreen({ vin }: { vin: string }) {
+  const errorMessage = useErrorMessage();
   const router = useRouter();
   const { colors } = useTheme();
   const create = useCreatePassport(vin);

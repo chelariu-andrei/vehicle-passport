@@ -4,7 +4,7 @@ import { AccessibilityInfo, Keyboard, Platform, Pressable, useWindowDimensions, 
 
 import { formatLocalDate, maxEventDate } from '@/features/event';
 import { useVehicle } from '@/features/vehicle';
-import { errorMessage, isApiError, useIsOnline } from '@/shared/api';
+import { useErrorMessage, isApiError, useIsOnline } from '@/shared/api';
 import type { components } from '@/shared/api/generated/schema';
 import { ActionBar, AppBar, ConfirmSheet, ErrorState, FilterChip, Icon, Screen, Skeleton, Text, toast, tokens, useTheme } from '@/shared/design';
 import { useLocale } from '@/shared/i18n';
@@ -104,6 +104,7 @@ type FormProps = {
 };
 
 function Form({ vin, vehicleFuel, carLine, initial, original, lastKm, points, recent, today }: FormProps) {
+  const errorMessage = useErrorMessage();
   const { locale } = useLocale();
   const online = useIsOnline();
   const { height } = useWindowDimensions();

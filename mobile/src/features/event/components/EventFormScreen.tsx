@@ -6,7 +6,7 @@ import { Controller, useForm, useWatch } from 'react-hook-form';
 import type { Resolver } from 'react-hook-form';
 import { Pressable, ScrollView, View } from 'react-native';
 
-import { errorMessage, qk } from '@/shared/api';
+import { useErrorMessage, qk } from '@/shared/api';
 import { ActionBar, AppBar, ConfirmSheet, ErrorState, Field, Icon, Screen, Skeleton, Text, toast, tokens, useTheme } from '@/shared/design';
 import { en } from '@/shared/i18n/en';
 import { useBack } from '@/shared/navigation/useBack';
@@ -99,6 +99,7 @@ function ReadOnly({ label, value }: { label: string; value: string }) {
 }
 
 function Form({ vin, original, preset }: { vin: string; original: EventResponse | null; preset?: EventPreset | null }) {
+  const errorMessage = useErrorMessage();
   const add = useAddEvent(vin);
   const update = useUpdateEvent(vin, original?.id ?? '');
   const save = original ? update : add;

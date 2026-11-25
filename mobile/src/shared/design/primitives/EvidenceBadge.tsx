@@ -1,6 +1,6 @@
 import { View } from 'react-native';
 
-import { en } from '../../i18n/en';
+import { useStrings } from '../../i18n';
 import { useTheme } from '../theme';
 import { tokens, type ColorName } from '../tokens.generated';
 import { Icon, type IconName } from './Icon';
@@ -17,15 +17,16 @@ const LOOK: Record<Evidence, { color: ColorName; icon?: IconName; filled?: boole
 };
 
 export function EvidenceBadge({ evidence }: { evidence: Evidence }) {
+  const s = useStrings();
   const { colors } = useTheme();
   const look = LOOK[evidence];
-  const word = en.evidence[evidence];
+  const word = s.evidence[evidence];
   const ink: ColorName = look.filled ? 'on-brand' : look.color;
 
   return (
     <View
       accessible
-      accessibilityLabel={en.evidence.a11y(word)}
+      accessibilityLabel={s.evidence.a11y(word)}
       style={{
         alignSelf: 'flex-start',
         flexDirection: 'row',
