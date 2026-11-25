@@ -265,7 +265,7 @@ defineFeature(feature, (test) => {
       expect(amountShown('quantity', '38.20')).toBeTruthy();
     });
     when('I tap the suggested odometer "122,500" to accept it', async () => {
-      await fireEvent.press(await screen.findByRole('button', { name: f.useReading('122 500') }));
+      await fireEvent.press(await screen.findByRole('button', { name: f.useSuggested('122 500') }));
     });
     and('I save the fill-up', async () => {
       await fireEvent.press(saveButton());
@@ -303,7 +303,7 @@ defineFeature(feature, (test) => {
     });
     and('I fill in 245.50 for 38.20 litres and accept the suggested odometer', async () => {
       await fillLitres('245.50', '38.20');
-      await fireEvent.press(await screen.findByRole('button', { name: f.useReading('122 500') }));
+      await fireEvent.press(await screen.findByRole('button', { name: f.useSuggested('122 500') }));
     });
     and('I tap the tank gauge', async () => {
       const gauge = screen.getByRole('switch', { name: f.fullTank });
@@ -331,7 +331,7 @@ defineFeature(feature, (test) => {
       await fillLitres('245.50', '38.20');
     });
     then('the odometer shows the suggestion 122500, marked Suggested', async () => {
-      expect(await screen.findByRole('button', { name: f.useReading('122 500') })).toBeTruthy();
+      expect(await screen.findByRole('button', { name: f.useSuggested('122 500') })).toBeTruthy();
       expect(screen.getByText(f.suggested)).toBeTruthy();
     });
     and('Save fill-up stays disabled', async () => {
@@ -345,14 +345,14 @@ defineFeature(feature, (test) => {
     given('a diesel car whose last reading is 122000 km after fill-ups every 500 km', withEvery500);
     when('I open the new fill-up form', async () => {
       fake = await openApp(newUrl, { seed, routes: formOnly });
-      expect(await screen.findByRole('button', { name: f.useReading('122 500') })).toBeTruthy();
+      expect(await screen.findByRole('button', { name: f.useSuggested('122 500') })).toBeTruthy();
     });
     and('I pick a date before the newest fill-up', async () => {
       await fireEvent.press(screen.getByRole('button', { name: f.dateChip(f.today) }));
       await fireEvent(screen.getByTestId('fuel-date-picker'), 'onChange', { type: 'set', nativeEvent: {} }, new Date(2026, 9, 15, 12));
     });
     then('no odometer suggestion is shown and the reading must be typed', async () => {
-      await waitFor(() => expect(screen.queryByRole('button', { name: f.useReading('122 500') })).toBeNull());
+      await waitFor(() => expect(screen.queryByRole('button', { name: f.useSuggested('122 500') })).toBeNull());
       expect(screen.getByText(f.odometerEmpty)).toBeTruthy();
       await fillLitres('245.50', '38.20');
       expect(saveButton()).toBeDisabled();

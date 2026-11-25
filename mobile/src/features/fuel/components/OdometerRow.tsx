@@ -7,6 +7,8 @@ import { formatKm } from '../model/fuelDisplay';
 
 const f = en.fuelLog.form;
 const ROW_MIN_HEIGHT = 60;
+/** The label column's width before the reading has to wrap under it. */
+const LABEL_BASIS = 140;
 
 type Props = {
   /** The reading in the form, as typed or accepted. */
@@ -71,10 +73,21 @@ export function OdometerRow({ value, accepted, suggestion, editing, onEdit, onCh
           accessibilityValue={shown !== null ? { text: shown } : undefined}
           accessibilityHint={caption ?? undefined}
           onPress={onEdit}
-          style={{ flexGrow: 1, flexShrink: 1, flexBasis: 180, minHeight: MIN_TOUCH, flexDirection: 'row', alignItems: 'center', gap: tokens.space['space-3'] }}
+          // Wraps at large text: the reading moves under the label rather than squeezing it to nothing.
+          style={{
+            flexGrow: 1,
+            flexShrink: 1,
+            flexBasis: 180,
+            minHeight: MIN_TOUCH,
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            columnGap: tokens.space['space-3'],
+            rowGap: tokens.space['space-1'],
+          }}
         >
           <Icon name="road" size={22} color="ink-muted" />
-          <View style={{ flex: 1 }}>
+          <View testID="odometer-label" style={{ flexGrow: 1, flexShrink: 1, flexBasis: LABEL_BASIS }}>
             <Text variant="label">{f.odometerRow}</Text>
             {caption ? (
               <Text variant="caption" color="ink-muted">
@@ -82,12 +95,16 @@ export function OdometerRow({ value, accepted, suggestion, editing, onEdit, onCh
               </Text>
             ) : null}
           </View>
-          {shown !== null ? <Text variant="title">{shown}</Text> : null}
+          {shown !== null ? (
+            <Text variant="title" style={{ flexShrink: 1 }}>
+              {shown}
+            </Text>
+          ) : null}
         </Pressable>
         {offer ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={f.useReading(formatKm(offer.km))}
+            accessibilityLabel={offer.kind === 'suggested' ? f.useSuggested(formatKm(offer.km)) : f.useLast(formatKm(offer.km))}
             onPress={() => onAccept(offer.km)}
             hitSlop={4}
             style={{
@@ -99,6 +116,8 @@ export function OdometerRow({ value, accepted, suggestion, editing, onEdit, onCh
               borderStyle: 'dashed',
               borderColor: colors['line-strong'],
               marginLeft: 'auto',
+              flexShrink: 1,
+              maxWidth: '100%',
             }}
           >
             {/* Greyed until accepted. */}

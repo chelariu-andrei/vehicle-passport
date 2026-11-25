@@ -1,5 +1,6 @@
 import { onlineManager } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor } from 'expo-router/testing-library';
+import { AccessibilityInfo } from 'react-native';
 
 import { en } from '@/shared/i18n/en';
 
@@ -37,10 +38,10 @@ test('a new fill-up opens with the pad on the amount paid', async () => {
 
 test('with fewer than three readings the last one is offered greyed, and tapping it accepts it', async () => {
   await open(newUrl, seedWith({}, (api) => (api.state.fuelStats[SAMPLE_VIN] = aFuelStats({ lastOdometerKm: 84210 }))));
-  const offer = await screen.findByRole('button', { name: f.useReading('84 210') });
+  const offer = await screen.findByRole('button', { name: f.useLast('84 210') });
   expect(screen.getByText(f.lastReading)).toBeTruthy();
   await fireEvent.press(offer);
-  expect(screen.queryByRole('button', { name: f.useReading('84 210') })).toBeNull();
+  expect(screen.queryByRole('button', { name: f.useLast('84 210') })).toBeNull();
   expect(screen.getByRole('button', { name: f.odometerRow }).props.accessibilityValue).toMatchObject({ text: '84 210 km' });
 });
 
@@ -52,11 +53,46 @@ test('an accepted suggestion is taken back when the date moves before the newest
     }),
   );
   await fillLitres('245.50', '38.20');
-  await fireEvent.press(await screen.findByRole('button', { name: f.useReading('122 500') }));
+  await fireEvent.press(await screen.findByRole('button', { name: f.useSuggested('122 500') }));
   expect(saveButton()).toBeEnabled();
   await fireEvent.press(screen.getByRole('button', { name: f.dateChip(f.today) }));
   await fireEvent(screen.getByTestId('fuel-date-picker'), 'onChange', { type: 'set', nativeEvent: {} }, new Date(2026, 9, 15, 12));
   await waitFor(() => expect(screen.getByText(f.odometerEmpty)).toBeTruthy());
+  expect(saveButton()).toBeDisabled();
+});
+
+test('the amounts are announced as they change: typed, filled by a chip, and worked out', async () => {
+  const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined);
+  try {
+    await open(newUrl, seedWith({}, (api) => (api.state.fuel[SAMPLE_VIN] = [aFuelEntry({ date: '2026-11-01', total: 238, quantity: 37, unitPrice: 6.4324 })])));
+    await enterAmount(f.youPaid, '2');
+    expect(announce).toHaveBeenLastCalledWith(f.announce(f.youPaid, '2'));
+    await fireEvent.press(screen.getByRole('button', { name: f.sameAsLast('238.00') }));
+    expect(announce).toHaveBeenLastCalledWith(f.announce(f.youPaid, '238.00'));
+    await fireEvent.press(screen.getByRole('button', { name: f.lastPrice('6.43', 'L') }));
+    expect(announce).toHaveBeenCalledWith(f.announce(f.pricePerLitre, '6.432'));
+    expect(announce).toHaveBeenLastCalledWith(f.announceWorkedOut(f.litres, '37.002'));
+  } finally {
+    announce.mockRestore();
+  }
+});
+
+test('after a chip fills the amount, the first key starts it over', async () => {
+  await open(newUrl, seedWith({}, (api) => (api.state.fuel[SAMPLE_VIN] = [aFuelEntry({ date: '2026-11-01', total: 238 })])));
+  await fireEvent.press(await screen.findByRole('button', { name: f.sameAsLast('238.00') }));
+  await pressPad('25');
+  expect(amountShown('total', '25')).toBeTruthy();
+});
+
+test('a currency problem shows on the details row, not only inside the sheet', async () => {
+  await open(newUrl, seedWith());
+  await fillLitres('312', '38.2');
+  await typeOdometer('84210');
+  expect(saveButton()).toBeEnabled();
+  await fireEvent.press(screen.getByRole('button', { name: f.details }));
+  await type(f.currency, '');
+  await fireEvent.press(screen.getByRole('button', { name: f.detailsDone }));
+  expect(screen.getByText(f.detailsProblem(f.currency, f.required))).toBeTruthy();
   expect(saveButton()).toBeDisabled();
 });
 

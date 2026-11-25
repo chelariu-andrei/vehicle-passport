@@ -19,7 +19,7 @@ import type { StatsPoint } from '../model/chartData';
 import { oldestFirst } from '../model/fuelCard';
 import { formOfEntry, fuelTypeChoice, initialForm } from '../model/fuelDefaults';
 import { formatConsumption, formatKm } from '../model/fuelDisplay';
-import { AMOUNT_DECIMALS, computedAmount, editAmount, editOdometer, nextAmount, padKey, shownAmount, toFuelEntryRequest, validateFuelForm } from '../model/fuelForm';
+import { amountText, computedAmount, editAmount, editOdometer, nextAmount, shownAmount, toFuelEntryRequest, typeOnPad, validateFuelForm } from '../model/fuelForm';
 import type { AmountField, FuelFormState, PadKey } from '../model/fuelForm';
 import { suggestOdometer } from '../model/odometerSuggestion';
 import { DateChip } from './DateChip';
@@ -49,12 +49,13 @@ function RowsCard({ children }: { children: React.ReactNode }) {
   );
 }
 
-function DetailsRow({ onPress }: { onPress(): void }) {
+/** The optional details. A problem in them (the currency) shows here too, so a disabled Save always has a visible reason. */
+function DetailsRow({ problem, onPress }: { problem?: string; onPress(): void }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={f.details}
-      accessibilityHint={f.optional}
+      accessibilityHint={problem ?? f.optional}
       onPress={onPress}
       style={{
         minHeight: 60,
@@ -67,12 +68,19 @@ function DetailsRow({ onPress }: { onPress(): void }) {
       }}
     >
       <Icon name="plus" size={22} color="ink-muted" />
-      <Text variant="label" style={{ flexGrow: 1, flexShrink: 1 }}>
-        {f.details}
-      </Text>
-      <Text variant="body" color="ink-muted">
-        {f.optional}
-      </Text>
+      <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 140 }}>
+        <Text variant="label">{f.details}</Text>
+        {problem ? (
+          <Text variant="caption" color="danger">
+            {problem}
+          </Text>
+        ) : null}
+      </View>
+      {problem ? null : (
+        <Text variant="body" color="ink-muted">
+          {f.optional}
+        </Text>
+      )}
       <Icon name="chevron" size={18} color="ink-muted" />
     </Pressable>
   );
@@ -113,6 +121,8 @@ function Form({ vin, vehicleFuel, carLine, initial, original, lastKm, points, re
   /** The suggestion the user tapped, so a date that no longer supports it can take it back. */
   const [acceptedSuggestion, setAcceptedSuggestion] = useState<number | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  /** The amount a shortcut chip just filled: the first pad key on it replaces it. */
+  const [fresh, setFresh] = useState<AmountField | null>(null);
   const [askingLarge, setAskingLarge] = useState(false);
   const [confirmedLarge, setConfirmedLarge] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -146,15 +156,31 @@ function Form({ vin, vehicleFuel, carLine, initial, original, lastKm, points, re
     setOdometerOpen(false);
     setPad(field);
   };
+  /** Amounts reach screen readers as they change (Android reads the live regions on the receipt by itself). */
+  const announce = (before: FuelFormState, after: FuelFormState, field: AmountField) => {
+    if (Platform.OS !== 'ios') return;
+    const value = after[field];
+    AccessibilityInfo.announceForAccessibility(f.announce(amountLabel(field), value === '' ? '0' : value));
+    const worked = computedAmount(after);
+    if (worked && worked !== field && after[worked] !== '' && shownAmount(after, worked) !== shownAmount(before, worked)) {
+      AccessibilityInfo.announceForAccessibility(f.announceWorkedOut(amountLabel(worked), shownAmount(after, worked)));
+    }
+  };
+  const apply = (after: FuelFormState, field: AmountField) => {
+    announce(state, after, field);
+    change(() => after);
+  };
   const pressKey = (key: PadKey) => {
     if (!pad) return;
-    // A worked-out or untouched amount is replaced, not appended to.
-    const raw = padKey(state.touched.includes(pad) ? state[pad] : '', key, AMOUNT_DECIMALS[pad]);
-    change((s) => editAmount(s, pad, raw));
-    if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(`${amountLabel(pad)}, ${raw === '' ? '0' : raw}`);
+    apply(typeOnPad(state, pad, key, fresh === pad), pad);
+    setFresh(null);
   };
   const nextLabel = next === null ? f.padDone : next === 'quantity' ? (isElectric ? f.next.kwh : f.next.litres) : next === 'unitPrice' ? f.next.price : f.next.total;
-  const fill = (field: AmountField, raw: string) => change((s) => editAmount(s, field, raw));
+  /** A shortcut chip: the remembered amount goes in, and the next key on it starts over. */
+  const fill = (field: AmountField, n: number) => {
+    apply(editAmount(state, field, amountText(n, field)), field);
+    setFresh(field);
+  };
 
   const acceptReading = (km: number) => {
     elsewhere();
@@ -226,6 +252,7 @@ function Form({ vin, vehicleFuel, carLine, initial, original, lastKm, points, re
   const odometerCode = odometerBlurred ? check.errors.odometerKm : undefined;
   const odometerError = odometerRefused ? f.odometerInconsistent : odometerCode === 'required' ? f.required : odometerCode === 'invalid' ? f.invalid : undefined;
   const currencyCode = check.errors.currency;
+  const currencyProblem = currencyCode === 'required' ? f.required : currencyCode === 'invalid' ? f.invalid : undefined;
   const unitShort = isElectric ? 'kWh' : 'L';
 
   return (
@@ -266,8 +293,8 @@ function Form({ vin, vehicleFuel, carLine, initial, original, lastKm, points, re
           <Text color="ink-muted">{f.anyTwo}</Text>
           {last ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space['space-2'] }}>
-              <FilterChip label={f.sameAsLast(last.total.toFixed(2))} active={false} onPress={() => fill('total', last.total.toFixed(2))} />
-              <FilterChip label={f.lastPrice(last.unitPrice.toFixed(2), unitShort)} active={false} onPress={() => fill('unitPrice', last.unitPrice.toFixed(2))} />
+              <FilterChip label={f.sameAsLast(last.total.toFixed(2))} active={false} onPress={() => fill('total', last.total)} />
+              <FilterChip label={f.lastPrice(last.unitPrice.toFixed(2), unitShort)} active={false} onPress={() => fill('unitPrice', last.unitPrice)} />
             </View>
           ) : null}
         </>
@@ -297,6 +324,7 @@ function Form({ vin, vehicleFuel, carLine, initial, original, lastKm, points, re
         />
         <Divider />
         <DetailsRow
+          problem={currencyProblem ? f.detailsProblem(f.currency, currencyProblem) : undefined}
           onPress={() => {
             elsewhere();
             setDetailsOpen(true);
@@ -314,7 +342,7 @@ function Form({ vin, vehicleFuel, carLine, initial, original, lastKm, points, re
         visible={detailsOpen}
         details={state}
         isElectric={isElectric}
-        currencyError={currencyCode === 'required' ? f.required : currencyCode === 'invalid' ? f.invalid : undefined}
+        currencyError={currencyProblem}
         onChange={(patch) => change((s) => ({ ...s, ...patch }))}
         onClose={() => setDetailsOpen(false)}
       />

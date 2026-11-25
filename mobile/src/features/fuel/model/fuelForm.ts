@@ -115,12 +115,35 @@ export function nextAmount(state: FuelFormState, current: AmountField): AmountFi
   return null;
 }
 
-/** An amount as the receipt shows it: typed ones as typed, the worked-out one with two decimals. */
+/**
+ * How many decimals a worked-out amount shows: money in cents, quantity to the litre's thousandth it is stored with,
+ * and the price in cents as on the pump board (the board's "6.43"). Never fewer than two.
+ */
+const SHOWN_DECIMALS: Record<AmountField, number> = { total: 2, quantity: AMOUNT_DECIMALS.quantity, unitPrice: 2 };
+
+/** An amount as the receipt shows it: typed ones as typed, the worked-out one rounded to what its field shows. */
 export function shownAmount(state: FuelFormState, field: AmountField): string {
   const raw = state[field];
   if (raw === '' || computedAmount(state) !== field) return raw;
   const n = parseDecimal(raw);
-  return n === null ? raw : n.toFixed(2);
+  if (n === null) return raw;
+  const text = n.toFixed(SHOWN_DECIMALS[field]);
+  // Trailing zeros beyond the second decimal say nothing: 40.000 shows as 40.00.
+  return text.replace(/(\.\d\d\d*?)0+$/, '$1');
+}
+
+/** A remembered amount (a shortcut chip) as the pad would have typed it: the decimals its field takes. */
+export function amountText(n: number, field: AmountField): string {
+  return n.toFixed(AMOUNT_DECIMALS[field]);
+}
+
+/**
+ * One pad key into `field`. A worked-out or untouched amount, or one a chip just filled (`fresh`), is replaced by the
+ * key rather than appended to.
+ */
+export function typeOnPad(state: FuelFormState, field: AmountField, key: PadKey, fresh: boolean): FuelFormState {
+  const base = fresh || !state.touched.includes(field) ? '' : state[field];
+  return editAmount(state, field, padKey(base, key, AMOUNT_DECIMALS[field]));
 }
 
 export function validateFuelForm(state: FuelFormState, ctx: FuelFormContext): FuelFormValidation {

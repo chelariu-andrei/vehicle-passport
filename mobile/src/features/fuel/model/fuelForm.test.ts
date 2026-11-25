@@ -1,4 +1,4 @@
-import { editAmount, editOdometer, nextAmount, padKey, parseDecimal, shownAmount, toFuelEntryRequest, validateFuelForm, type FuelFormState } from './fuelForm';
+import { amountText, editAmount, editOdometer, nextAmount, padKey, parseDecimal, shownAmount, typeOnPad, toFuelEntryRequest, validateFuelForm, type FuelFormState } from './fuelForm';
 
 const base: FuelFormState = {
   date: '2026-11-17',
@@ -233,5 +233,48 @@ describe('shownAmount', () => {
     expect(shownAmount(both, 'unitPrice')).toBe('6.43');
     expect(shownAmount(both, 'total')).toBe('245.50');
     expect(shownAmount(base, 'total')).toBe('');
+  });
+});
+
+describe('shownAmount decimals', () => {
+  test('a worked-out quantity keeps its third decimal, and at least two', () => {
+    const odd = editAmount(editAmount(base, 'total', '312'), 'unitPrice', '8.17');
+    expect(odd.quantity).toBe('38.188');
+    expect(shownAmount(odd, 'quantity')).toBe('38.188');
+    const even = editAmount(editAmount(base, 'total', '250'), 'unitPrice', '6.25');
+    expect(shownAmount(even, 'quantity')).toBe('40.00');
+  });
+
+  test('a worked-out total shows cents', () => {
+    const s = editAmount(editAmount(base, 'quantity', '38.2'), 'unitPrice', '8.17');
+    expect(shownAmount(s, 'total')).toBe('312.09');
+  });
+});
+
+describe('amountText', () => {
+  test('a remembered amount is filled with the decimals its field takes', () => {
+    expect(amountText(238, 'total')).toBe('238.00');
+    expect(amountText(6.4324, 'unitPrice')).toBe('6.432');
+    expect(amountText(37.1234, 'quantity')).toBe('37.123');
+  });
+});
+
+describe('typeOnPad', () => {
+  test('appends to an amount the user typed', () => {
+    const s = editAmount(base, 'total', '24');
+    expect(typeOnPad(s, 'total', '5', false).total).toBe('245');
+  });
+
+  test('replaces an amount a chip filled, so the first key starts over', () => {
+    const chip = editAmount(base, 'total', '238.00');
+    expect(typeOnPad(chip, 'total', '5', false).total).toBe('238.00');
+    expect(typeOnPad(chip, 'total', '5', true).total).toBe('5');
+  });
+
+  test('replaces a worked-out amount instead of appending to it', () => {
+    const both = editAmount(editAmount(base, 'total', '245.50'), 'quantity', '38.20');
+    const s = typeOnPad(both, 'unitPrice', '7', false);
+    expect(s.unitPrice).toBe('7');
+    expect(s.touched).toEqual(['quantity', 'unitPrice']);
   });
 });
