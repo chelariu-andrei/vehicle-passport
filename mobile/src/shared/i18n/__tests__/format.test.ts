@@ -45,3 +45,11 @@ describe('format', () => {
     ]);
   });
 });
+
+describe('formatDate with a time', () => {
+  it('names the month in the language', () => {
+    const opts = { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' } as const;
+    expect(formatDate('ro', '2026-11-25T14:30:00Z', opts)).toContain('nov.');
+    expect(formatDate('en', '2026-11-25T14:30:00Z', opts)).toContain('Nov');
+  });
+});

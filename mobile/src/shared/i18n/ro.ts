@@ -11,7 +11,7 @@ type Widen<T> = T extends string
       : { [K in keyof T]: Widen<T[K]> };
 export type DeepPartial<T> = T extends (...args: never[]) => unknown ? T : T extends readonly unknown[] ? T : { [K in keyof T]?: DeepPartial<T[K]> };
 
-/** Romanian covers the account, sign-in, legal, consent, settings and validation texts; everything else is English until translated. */
+/** The Romanian texts. `coverage.test.ts` checks that every key of `en` has one. */
 export const ro: DeepPartial<Widen<typeof en>> = {
   common: {
     dismiss: 'Închide',
@@ -126,7 +126,8 @@ export const ro: DeepPartial<Widen<typeof en>> = {
       cameraDenied: 'Permite accesul la cameră în Setări ca să faci o fotografie.',
       tooLarge: 'PDF-ul depășește 10 MB.',
       unusable: 'Fotografia nu a putut fi folosită. Încearcă alta.',
-      failedUploads: (failed: number, total: number) => `${failed} din ${total} ${total === 1 ? 'document nu s-a încărcat' : 'documente nu s-au încărcat'}.`,
+      failedUploads: (failed: number, total: number) =>
+        `${failed} din ${roCount(total, 'document', 'documente', 'de documente')} ${failed === 1 ? 'nu s-a încărcat' : 'nu s-au încărcat'}.`,
       duplicateUploads: (n: number) => (n === 1 ? 'Unul dintre ele este deja atașat altei înregistrări.' : `${n} dintre ele sunt deja atașate altor înregistrări.`),
       scanSource: 'Factură scanată',
       pdf: (n: number) => `PDF ${n}`,
@@ -579,11 +580,11 @@ export const ro: DeepPartial<Widen<typeof en>> = {
       chartHint: 'Un punct pentru fiecare rezervor plin. Atinge un punct pentru a vedea alimentarea.',
       average: (value: string) => `medie ${value}`,
       chartMonthly: 'Cheltuit pe lună',
-      monthSoFar: (month: string, value: string) => `${month} încă nu s-a încheiat: ${value} până acum.`,
+      monthSoFar: (month: string, value: string) => `${month.charAt(0).toUpperCase()}${month.slice(1)} încă nu s-a încheiat: ${value} până acum.`,
       alertTitle: (pct: string) => `Consumul a crescut cu ${pct}`,
       alertBody: (latest: string, baseline: string) => `${latest} față de ${baseline} obișnuit. Pot fi anvelopele, o defecțiune sau stilul de condus. Verifică.`,
       gradeTitle: 'Standard sau premium?',
-      gradeCaption: (a: number, b: number) => `Pe baza a ${a} și ${b} rezervoare`,
+      gradeCaption: (a: number, b: number) => `Pe baza a ${a} și ${roCount(b, 'rezervor', 'rezervoare', 'de rezervoare')}`,
       gradeSame: 'Standard și premium consumă aproximativ la fel pe această mașină.',
       gradeLess: (grade: string, much: boolean) => `${grade} consumă ${much ? '' : 'puțin '}mai puțin pe această mașină.`,
       history: 'Alimentări',
@@ -755,9 +756,9 @@ export const ro: DeepPartial<Widen<typeof en>> = {
     version: 'Versiune',
     versionLine: (version: string) => `Versiunea ${version}`,
     stats: {
-      vehicles: (n: number) => (n === 1 ? '1 mașină' : `${n} mașini`),
-      events: (n: number) => (n === 1 ? '1 înregistrare' : `${n} înregistrări`),
-      passports: (n: number) => (n === 1 ? '1 pașaport' : `${n} pașapoarte`),
+      vehicles: (n: number) => roCount(n, 'mașină', 'mașini', 'de mașini'),
+      events: (n: number) => roCount(n, 'înregistrare', 'înregistrări', 'de înregistrări'),
+      passports: (n: number) => roCount(n, 'pașaport', 'pașapoarte', 'de pașapoarte'),
     },
     groups: {
       account: 'Cont',

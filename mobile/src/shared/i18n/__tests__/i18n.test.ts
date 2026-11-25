@@ -134,3 +134,25 @@ describe('Romanian deadline texts', () => {
     expect(ro.deadlines!.notification!.tireTitle!('winter')).toBe('Este timpul pentru anvelopele de iarnă');
   });
 });
+
+describe('Romanian counts found in review', () => {
+  it('uses "de" and the right verb when documents fail to upload', () => {
+    expect(ro.event!.documents!.failedUploads!(3, 20)).toBe('3 din 20 de documente nu s-au încărcat.');
+    expect(ro.event!.documents!.failedUploads!(1, 3)).toBe('1 din 3 documente nu s-a încărcat.');
+    expect(ro.event!.documents!.failedUploads!(1, 1)).toBe('1 din 1 document nu s-a încărcat.');
+  });
+
+  it('uses "de" in the grade caption', () => {
+    expect(ro.fuelLog!.stats!.gradeCaption!(12, 25)).toBe('Pe baza a 12 și 25 de rezervoare');
+  });
+
+  it('uses "de" in the account counts', () => {
+    expect([1, 2, 20].map(ro.account!.stats!.vehicles!)).toEqual(['1 mașină', '2 mașini', '20 de mașini']);
+    expect([1, 2, 20].map(ro.account!.stats!.events!)).toEqual(['1 înregistrare', '2 înregistrări', '20 de înregistrări']);
+    expect([1, 2, 20].map(ro.account!.stats!.passports!)).toEqual(['1 pașaport', '2 pașapoarte', '20 de pașapoarte']);
+  });
+
+  it('starts the month sentence with a capital', () => {
+    expect(ro.fuelLog!.stats!.monthSoFar!('noiembrie', '412 RON')).toBe('Noiembrie încă nu s-a încheiat: 412 RON până acum.');
+  });
+});
