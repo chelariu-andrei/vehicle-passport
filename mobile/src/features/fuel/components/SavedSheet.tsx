@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { components } from '@/shared/api/generated/schema';
 import { Button, Icon, Skeleton, Text, tokens, useTheme } from '@/shared/design';
-import { useLocale } from '@/shared/i18n';
+import { useLocale, type Locale } from '@/shared/i18n';
 import { en } from '@/shared/i18n/en';
 
 import { useFuelStats } from '../api/useFuelStats';
@@ -59,7 +59,7 @@ function FadeIn({ children, still }: { children: React.ReactNode; still: boolean
   return <Animated.View style={{ opacity, gap: tokens.space['space-3'] }}>{children}</Animated.View>;
 }
 
-function Bars({ values, unit, locale }: { values: number[]; unit: string; locale: string }) {
+function Bars({ values, unit, locale }: { values: number[]; unit: string; locale: Locale }) {
   const { colors } = useTheme();
   const max = Math.max(...values);
   const min = Math.min(...values);

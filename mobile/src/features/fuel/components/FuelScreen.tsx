@@ -6,7 +6,8 @@ import { formatLocalDate } from '@/features/event';
 import { useVehicle } from '@/features/vehicle';
 import { useRefetchOnFocus } from '@/shared/api';
 import { ActionBar, AppBar, Card, EmptyState, ErrorState, FilterChip, Icon, Screen, Skeleton, Text, tokens } from '@/shared/design';
-import { useLocale } from '@/shared/i18n';
+import { useLocale, type Locale } from '@/shared/i18n';
+import { formatMonth, formatNumber } from '@/shared/i18n/format';
 import { en } from '@/shared/i18n/en';
 
 import { useFuelEntries } from '../api/useFuelEntries';
@@ -25,11 +26,8 @@ import { PeriodControl } from './PeriodControl';
 import { StatTile } from './StatTile';
 
 const s = en.fuelLog.stats;
-const tag = (locale: string) => (locale === 'ro' ? 'ro-RO' : 'en-GB');
-const decimal = (value: number, digits: number, locale: string) =>
-  new Intl.NumberFormat(tag(locale), { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
-const monthName = (isoDate: string, locale: string, style: 'short' | 'long') =>
-  new Intl.DateTimeFormat(tag(locale), { month: style, timeZone: 'UTC' }).format(new Date(`${isoDate.slice(0, 7)}-01T00:00:00Z`));
+const decimal = (value: number, digits: number, locale: Locale) => formatNumber(locale, value, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+const monthName = (isoDate: string, locale: Locale, style: 'short' | 'long') => formatMonth(locale, Number(isoDate.slice(5, 7)), style);
 
 /** The consumption card, the three tiles, the monthly bars and the grade table for one fuel type of the period's statistics. */
 function Summary({
@@ -46,7 +44,7 @@ function Summary({
   multiType: boolean;
   currency: string;
   period: FuelPeriod;
-  locale: string;
+  locale: Locale;
   onOpenEntry(entryId: string): void;
 }) {
   const today = useMemo(() => formatLocalDate(new Date()), []);

@@ -1,3 +1,4 @@
+import type { Locale } from '@/shared/i18n';
 import { Pressable, View } from 'react-native';
 
 import { Icon, Text, tokens, useTheme } from '@/shared/design';
@@ -7,7 +8,7 @@ import type { FuelEntry } from '../api/useFuelEntries';
 import { formatConsumption, formatMoney, formatQuantity, unitOf } from '../model/fuelDisplay';
 
 /** One fill-up of the history: date, fuel, quantity and total; then station, grade and consumption when there are any. */
-export function FuelRow({ entry, locale, onPress }: { entry: FuelEntry; locale: string; onPress(): void }) {
+export function FuelRow({ entry, locale, onPress }: { entry: FuelEntry; locale: Locale; onPress(): void }) {
   const { colors } = useTheme();
   const top = [entry.date, en.fuelLog.type[entry.fuelType], formatQuantity(entry.quantity, unitOf(entry.fuelType), locale), formatMoney(entry.total, entry.currency, locale)];
   const consumption = entry.consumption ?? null;

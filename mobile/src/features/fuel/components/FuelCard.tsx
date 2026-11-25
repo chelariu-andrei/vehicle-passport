@@ -4,6 +4,7 @@ import { Pressable, View } from 'react-native';
 import type { components } from '@/shared/api/generated/schema';
 import { Icon, Skeleton, Text, tokens, useTheme } from '@/shared/design';
 import { useLocale } from '@/shared/i18n';
+import { formatNumber } from '@/shared/i18n/format';
 import { en } from '@/shared/i18n/en';
 
 import { useFuelEntries } from '../api/useFuelEntries';
@@ -89,7 +90,7 @@ export function FuelCard({ vin, vehicleFuel }: { vin: string; vehicleFuel: Vehic
     const number = full.slice(0, full.length - unit.length).trim();
     const unitLabel = multiFuel ? s.withType(unit, en.fuelLog.type[picked.fuelType]) : unit;
     const delta = consumptionDelta(picked.avgConsumption, picked.previousAvgConsumption ?? null);
-    const amount = delta ? new Intl.NumberFormat(locale === 'ro' ? 'ro-RO' : 'en-GB', { maximumFractionDigits: 1 }).format(delta.amount) : '';
+    const amount = delta ? formatNumber(locale, delta.amount, { maximumFractionDigits: 1 }) : '';
     const deltaText = delta ? (delta.direction === 'less' ? s.less(amount) : s.more(amount)) : null;
     const bars = lastConsumptions(oldestFirst(picked.points));
     const value = multiFuel ? s.withType(full, en.fuelLog.type[picked.fuelType]) : full;
