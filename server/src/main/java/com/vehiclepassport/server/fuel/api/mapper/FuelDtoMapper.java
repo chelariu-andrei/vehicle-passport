@@ -52,7 +52,7 @@ public class FuelDtoMapper {
     private static FuelStatsResponse.FuelTypeStatsDto toDto(FuelStatsView.FuelTypeStats t) {
         FuelStatsView.Alert a = t.alert();
         return new FuelStatsResponse.FuelTypeStatsDto(t.fuelType().name(), t.unit().name(), t.avgConsumption(),
-                t.lastConsumption(), t.avgUnitPrice(), t.segmentCount(),
+                t.previousAvgConsumption(), t.lastConsumption(), t.avgUnitPrice(), t.segmentCount(),
                 t.points().stream().map(p -> new FuelStatsResponse.PointDto(p.entryId(), p.date(), p.odometerKm(),
                         p.unitPrice(), p.consumption())).toList(),
                 a == null ? null : new FuelStatsResponse.AlertDto(a.latest(), a.baseline(), a.deltaPct(),

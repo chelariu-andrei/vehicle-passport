@@ -15,7 +15,7 @@ import { openApp, reopenApp } from '../harness';
 setJestCucumberConfiguration({ errors: true });
 const feature = loadFeature('../../features/security.feature', { loadRelativePath: true });
 
-const inertTabs = { '(tabs)/index': () => null, '(tabs)/scans': () => null, '(tabs)/passports': () => null };
+const inertTabs = { '(tabs)/index': () => null, '(tabs)/scans': () => null, '(tabs)/passports': () => null, '(tabs)/history': () => null };
 const authenticate = LocalAuthentication.authenticateAsync as jest.Mock;
 const googleSignIn = GoogleSignin.signIn as jest.Mock;
 const originalOS = Platform.OS;

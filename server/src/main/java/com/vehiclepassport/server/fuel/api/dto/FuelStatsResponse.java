@@ -24,7 +24,7 @@ public record FuelStatsResponse(String currency, PeriodDto period, Integer lastO
 
     /** {@code FuelTypeStats}. */
     public record FuelTypeStatsDto(String fuelType, String unit, BigDecimal avgConsumption,
-            BigDecimal lastConsumption, BigDecimal avgUnitPrice, int segmentCount, List<PointDto> points,
+            BigDecimal previousAvgConsumption, BigDecimal lastConsumption, BigDecimal avgUnitPrice, int segmentCount, List<PointDto> points,
             AlertDto alert, List<GradeComparisonDto> gradeComparison) {
     }
 

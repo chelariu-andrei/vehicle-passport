@@ -25,17 +25,20 @@ export function fuelTypeChoice(vehicleFuel: VehicleFuelType): { options: FuelEnt
 type InitialArgs = {
   vehicleFuel: VehicleFuelType;
   lastEntry: FuelEntryResponse | null;
-  lastKm: number | null;
   today: string;
 };
 
-/** A new fill-up: today, the last known km, the car's fuel, and the last entry's currency and station. */
-export function initialForm({ vehicleFuel, lastEntry, lastKm, today }: InitialArgs): FuelFormState {
+/**
+ * A new fill-up: today, the car's fuel, and the last entry's currency and station. The odometer starts empty: the form
+ * offers a suggestion beside it (`suggestOdometer`), which only counts once tapped.
+ */
+export function initialForm({ vehicleFuel, lastEntry, today }: InitialArgs): FuelFormState {
   const choice = fuelTypeChoice(vehicleFuel);
   const remembered = lastEntry && choice.options.includes(lastEntry.fuelType) ? lastEntry.fuelType : null;
   return {
     date: today,
-    odometerKm: lastKm === null ? '' : String(lastKm),
+    odometerKm: '',
+    odometerAccepted: false,
     fuelType: remembered ?? choice.default,
     quantity: '',
     unitPrice: '',
@@ -56,6 +59,7 @@ export function formOfEntry(entry: FuelEntryResponse): FuelFormState {
   return {
     date: entry.date,
     odometerKm: String(entry.odometerKm),
+    odometerAccepted: true,
     fuelType: entry.fuelType,
     quantity: String(entry.quantity),
     unitPrice: String(Math.round(entry.unitPrice * 1000) / 1000),

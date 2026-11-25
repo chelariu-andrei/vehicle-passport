@@ -7,7 +7,7 @@ import { en } from '@/shared/i18n/en';
 import { COMPONENT_CONFIG } from '../model/components';
 import { dayAndMonth } from '../model/display';
 import { formatLocalDate } from '../model/eventForm';
-import { EVENT_TYPE_CONFIG, eventSubtitle, eventTitle } from '../model/eventTypes';
+import { eventSubtitle, eventTitle, eventTypeConfig } from '../model/eventTypes';
 import type { EventResponse } from '../model/timeline';
 import { validityMarker } from '../model/validity';
 
@@ -16,7 +16,7 @@ const TONE_COLOR = { ok: 'evidence-confirmed', warn: 'warning', danger: 'danger'
 
 /** A 24px icon of the entry's type on a tinted tile. */
 function TypeTile({ event }: { event: EventResponse }) {
-  const { icon, tint } = EVENT_TYPE_CONFIG[event.type];
+  const { icon, tint } = eventTypeConfig(event.type);
   const { colors } = useTheme();
   return (
     <View testID="timeline-type-tile" style={{ width: 40, height: 40, borderRadius: tokens.radius['radius-sm'], alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>

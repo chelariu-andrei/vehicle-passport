@@ -2,8 +2,9 @@ import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, RefreshControl, SectionList, View } from 'react-native';
 
+import { CarSwitcher } from '@/features/vehicle';
 import { isApiError } from '@/shared/api';
-import { AppBar, EmptyState, ErrorState, Icon, Screen, Skeleton, Text, tokens, useTheme } from '@/shared/design';
+import { ActionBar, AppBar, EmptyState, ErrorState, Icon, Screen, Skeleton, Text, tokens, useTheme } from '@/shared/design';
 import { useStrings } from '@/shared/i18n';
 
 import { useTimelinePages } from '../api/useTimelinePages';
@@ -21,14 +22,19 @@ type Section = { title: string; data: EventResponse[] };
 /**
  * Every event of a car on a rail, newest first and grouped by year, with year chips, Type/Component/Period filters and a summary
  * of whatever the filters leave. Filters live for as long as the screen does. Pages load as the list nears its end.
+ *
+ * `asTab` is the History tab: the car switcher with the record count as its header, no Back, and "Add Record" pinned below.
  */
-export function TimelineScreen({ vin, carName }: { vin: string; carName?: string }) {
+export function TimelineScreen({ vin, carName, asTab = false }: { vin: string; carName?: string; asTab?: boolean }) {
   const router = useRouter();
   const { colors } = useTheme();
   const s = useStrings();
   const [filters, setFilters] = useState<TimelineFilters>(EMPTY_FILTERS);
   const pages = useTimelinePages(vin, filters);
   const summary = useTimelineSummary(vin, filters);
+  // The header counts every record, whatever the filters; with none set this is the same query as `summary`.
+  const total = useTimelineSummary(vin, EMPTY_FILTERS, asTab);
+  const count = total.data?.eventCount;
   const [refreshing, setRefreshing] = useState(false);
 
   const sections = useMemo<Section[]>(
@@ -39,7 +45,7 @@ export function TimelineScreen({ vin, carName }: { vin: string; carName?: string
   const refresh = async () => {
     setRefreshing(true);
     try {
-      await Promise.all([pages.refetch(), summary.refetch()]);
+      await Promise.all([pages.refetch(), summary.refetch(), ...(asTab ? [total.refetch()] : [])]);
     } finally {
       setRefreshing(false);
     }
@@ -101,8 +107,19 @@ export function TimelineScreen({ vin, carName }: { vin: string; carName?: string
     </View>
   );
 
+  const screenHeader = asTab ? (
+    <View style={{ minHeight: 56, justifyContent: 'center', paddingHorizontal: tokens.space['space-4'] }}>
+      <CarSwitcher fallbackTitle={s.tabs.history} subtitle={count === undefined ? s.tabs.history : s.timeline.tabSubtitle(count)} />
+    </View>
+  ) : (
+    <AppBar onBack={() => router.back()} title={carName ? s.timeline.title(carName) : s.vehicle.timelineTitle} />
+  );
+  const footer = asTab ? (
+    <ActionBar primary={{ title: s.vehicle.addEvent, onPress: () => router.push(`/vehicles/${vin}/events/new`) }} />
+  ) : undefined;
+
   return (
-    <Screen header={<AppBar onBack={() => router.back()} title={carName ? s.timeline.title(carName) : s.vehicle.timelineTitle} />}>
+    <Screen header={screenHeader} footer={footer}>
       <SectionList
         testID="timeline-list"
         sections={sections}

@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { router } from 'expo-router';
+import { AccessibilityInfo, Keyboard, Platform, Pressable, useWindowDimensions, View } from 'react-native';
 
-import { DateField, formatLocalDate, maxEventDate } from '@/features/event';
+import { formatLocalDate, maxEventDate } from '@/features/event';
+import { useVehicle } from '@/features/vehicle';
 import { errorMessage, isApiError, useIsOnline } from '@/shared/api';
 import type { components } from '@/shared/api/generated/schema';
-import { ActionBar, AppBar, ConfirmSheet, ErrorState, Field, FilterChip, Icon, Screen, Skeleton, Switch, Text, toast, tokens, useTheme } from '@/shared/design';
+import { ActionBar, AppBar, ConfirmSheet, ErrorState, FilterChip, Icon, Screen, Skeleton, Text, toast, tokens, useTheme } from '@/shared/design';
 import { useLocale } from '@/shared/i18n';
 import { en } from '@/shared/i18n/en';
 import { useBack } from '@/shared/navigation/useBack';
@@ -14,60 +16,74 @@ import { useDeleteFuelEntry } from '../api/useDeleteFuelEntry';
 import { useFuelEntries, type FuelEntry } from '../api/useFuelEntries';
 import { useFuelStats } from '../api/useFuelStats';
 import { useUpdateFuelEntry } from '../api/useUpdateFuelEntry';
+import type { StatsPoint } from '../model/chartData';
+import { oldestFirst } from '../model/fuelCard';
 import { formOfEntry, fuelTypeChoice, initialForm } from '../model/fuelDefaults';
 import { formatConsumption, formatKm } from '../model/fuelDisplay';
-import { editAmount, toFuelEntryRequest, validateFuelForm } from '../model/fuelForm';
-import type { AmountField, ChargeType, FuelEntryType, FuelFormState, FuelGrade } from '../model/fuelForm';
+import { amountText, computedAmount, editAmount, editOdometer, nextAmount, shownAmount, toFuelEntryRequest, typeOnPad, validateFuelForm } from '../model/fuelForm';
+import type { AmountField, FuelFormState, PadKey } from '../model/fuelForm';
+import { suggestOdometer } from '../model/odometerSuggestion';
+import { DateChip } from './DateChip';
+import { FillUpDetailsSheet } from './FillUpDetailsSheet';
+import { NumberPad } from './NumberPad';
+import { OdometerRow } from './OdometerRow';
+import { ReceiptCard } from './ReceiptCard';
+import { SavedSheet } from './SavedSheet';
+import { TankGauge } from './TankGauge';
 
 type VehicleFuel = components['schemas']['FuelType'];
+type FuelEntryResponse = components['schemas']['FuelEntryResponse'];
 
 const f = en.fuelLog.form;
-const GRADES: FuelGrade[] = ['STANDARD', 'PREMIUM'];
-const CHARGES: ChargeType[] = ['HOME', 'AC_PUBLIC', 'DC_FAST'];
-const AMOUNTS: AmountField[] = ['quantity', 'unitPrice', 'total'];
+/** Windows shorter than this get the compact receipt and 44 pt keys (spec 4.12). */
+const COMPACT_HEIGHT = 700;
 
 /** A query that has an answer, or has given up for now (failed, or paused offline). */
 const settled = (q: { isPending: boolean; fetchStatus: string }) => !q.isPending || q.fetchStatus !== 'fetching';
 
-function ChipGroup<T extends string>({ label, options, value, labelOf, onChange }: {
-  label: string;
-  options: T[];
-  value: T | null;
-  labelOf(option: T): string;
-  onChange(next: T | null): void;
-}) {
+/** The rows under the gauge: the odometer and the optional details, in one card. */
+function RowsCard({ children }: { children: React.ReactNode }) {
+  const { colors } = useTheme();
   return (
-    <View style={{ gap: tokens.space['space-2'] }}>
-      <Text variant="label">{label}</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space['space-2'] }}>
-        {options.map((option) => (
-          <FilterChip key={option} label={labelOf(option)} active={option === value} onPress={() => onChange(option === value ? null : option)} />
-        ))}
-      </View>
+    <View style={{ backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: tokens.radius['radius-lg'], overflow: 'hidden' }}>
+      {children}
     </View>
   );
 }
 
-/** The date as a chip next to the title: "Today", or the chosen day. It opens More details, where the date is changed. */
-function DateChip({ date, today, onPress }: { date: string; today: string; onPress(): void }) {
-  const { colors } = useTheme();
-  const shown = date === today ? f.today : date;
+/** The optional details. A problem in them (the currency) shows here too, so a disabled Save always has a visible reason. */
+function DetailsRow({ problem, onPress }: { problem?: string; onPress(): void }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={f.dateChip(shown)}
+      accessibilityLabel={f.details}
+      accessibilityHint={problem ?? f.optional}
       onPress={onPress}
-      hitSlop={4}
       style={{
-        minHeight: 36,
-        justifyContent: 'center',
-        paddingHorizontal: tokens.space['space-3'],
-        borderRadius: tokens.radius['radius-pill'],
-        borderWidth: 1,
-        borderColor: colors['line-strong'],
+        minHeight: 60,
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        columnGap: tokens.space['space-3'],
+        paddingHorizontal: tokens.space['space-4'],
+        paddingVertical: tokens.space['space-2'],
       }}
     >
-      <Text variant="label">{shown}</Text>
+      <Icon name="plus" size={22} color="ink-muted" />
+      <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 140 }}>
+        <Text variant="label">{f.details}</Text>
+        {problem ? (
+          <Text variant="caption" color="danger">
+            {problem}
+          </Text>
+        ) : null}
+      </View>
+      {problem ? null : (
+        <Text variant="body" color="ink-muted">
+          {f.optional}
+        </Text>
+      )}
+      <Icon name="chevron" size={18} color="ink-muted" />
     </Pressable>
   );
 }
@@ -75,15 +91,23 @@ function DateChip({ date, today, onPress }: { date: string; today: string; onPre
 type FormProps = {
   vin: string;
   vehicleFuel: VehicleFuel;
+  carLine: string | undefined;
   initial: FuelFormState;
   original: FuelEntry | null;
+  /** The last known reading (stats, includes records); null when editing, where it would count the edited entry. */
   lastKm: number | null;
+  /** The car's fill-ups with a reading, oldest first, for the odometer suggestion. */
+  points: StatsPoint[];
+  /** Loaded fill-ups, newest first, for the shortcut chips. */
+  recent: FuelEntryResponse[];
   today: string;
 };
 
-function Form({ vin, vehicleFuel, initial, original, lastKm, today }: FormProps) {
+function Form({ vin, vehicleFuel, carLine, initial, original, lastKm, points, recent, today }: FormProps) {
   const { locale } = useLocale();
   const online = useIsOnline();
+  const { height } = useWindowDimensions();
+  const compact = height < COMPACT_HEIGHT;
   const back = useBack(`/vehicles/${vin}/fuel` as never);
   const add = useAddFuelEntry(vin);
   const update = useUpdateFuelEntry(vin, original?.id ?? '');
@@ -92,41 +116,115 @@ function Form({ vin, vehicleFuel, initial, original, lastKm, today }: FormProps)
   const maxDate = useMemo(() => maxEventDate(new Date()), []);
 
   const [state, setState] = useState(initial);
-  const [blurred, setBlurred] = useState<ReadonlySet<keyof FuelFormState>>(new Set());
-  const [expanded, setExpanded] = useState(false);
+  // A new fill-up opens typing what was paid; an edit opens ready to save.
+  const [pad, setPad] = useState<AmountField | null>(original ? null : 'total');
+  const [odometerOpen, setOdometerOpen] = useState(false);
+  const [odometerBlurred, setOdometerBlurred] = useState(false);
+  /** The suggestion the user tapped, so a date that no longer supports it can take it back. */
+  const [acceptedSuggestion, setAcceptedSuggestion] = useState<number | null>(null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  /** The amount a shortcut chip just filled: the first pad key on it replaces it. */
+  const [fresh, setFresh] = useState<AmountField | null>(null);
   const [askingLarge, setAskingLarge] = useState(false);
   const [confirmedLarge, setConfirmedLarge] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [savedEntry, setSavedEntry] = useState<{ entry: FuelEntryResponse; kmSince: number | null } | null>(null);
   const sending = useRef(false);
 
   const isElectric = state.fuelType === 'ELECTRIC';
   const check = validateFuelForm(state, { lastKm, isElectric });
   const valid = Object.keys(check.errors).length === 0;
   const choice = fuelTypeChoice(vehicleFuel);
-  const computed = state.touched.length === 2 ? AMOUNTS.find((a) => !state.touched.includes(a)) : undefined;
+  const computed = computedAmount(state);
+  const suggestion = original ? null : suggestOdometer({ lastOdometerKm: lastKm, points, date: state.date });
+  const last = recent.find((e) => e.fuelType === state.fuelType) ?? null;
+  const next = pad ? nextAmount(state, pad) : null;
 
   // Editing clears a settled server error. A request in flight is never reset: that would detach its callbacks.
-  const change = (next: (s: FuelFormState) => FuelFormState) => {
+  const change = (edit: (s: FuelFormState) => FuelFormState) => {
     if (save.isError) save.reset();
-    setState(next);
+    setState(edit);
   };
   const set = <K extends keyof FuelFormState>(key: K) => (value: FuelFormState[K]) => change((s) => ({ ...s, [key]: value }));
-  const amount = (field: AmountField) => (raw: string) => change((s) => editAmount(s, field, raw));
-  const blur = (key: keyof FuelFormState) => () => setBlurred((b) => new Set(b).add(key));
-  const fieldError = (key: keyof FuelFormState): string | undefined => {
-    const code = blurred.has(key) ? check.errors[key] : undefined;
-    return code === 'required' ? f.required : code === 'invalid' ? f.invalid : undefined;
+  const amountLabel = (field: AmountField) =>
+    field === 'total' ? f.youPaid : field === 'quantity' ? (isElectric ? f.kwh : f.litres) : isElectric ? f.pricePerKwh : f.pricePerLitre;
+
+  /** The pad, the odometer field and the sheets take turns: opening one closes the pad and the odometer field. */
+  const elsewhere = () => {
+    setPad(null);
+    setOdometerOpen(false);
+  };
+  const pickAmount = (field: AmountField) => {
+    Keyboard.dismiss();
+    setOdometerOpen(false);
+    setPad(field);
+  };
+  /** Amounts reach screen readers as they change (Android reads the live regions on the receipt by itself). */
+  const announce = (before: FuelFormState, after: FuelFormState, field: AmountField) => {
+    if (Platform.OS !== 'ios') return;
+    const value = after[field];
+    AccessibilityInfo.announceForAccessibility(f.announce(amountLabel(field), value === '' ? '0' : value));
+    const worked = computedAmount(after);
+    if (worked && worked !== field && after[worked] !== '' && shownAmount(after, worked) !== shownAmount(before, worked)) {
+      AccessibilityInfo.announceForAccessibility(f.announceWorkedOut(amountLabel(worked), shownAmount(after, worked)));
+    }
+  };
+  const apply = (after: FuelFormState, field: AmountField) => {
+    announce(state, after, field);
+    change(() => after);
+  };
+  const pressKey = (key: PadKey) => {
+    if (!pad) return;
+    apply(typeOnPad(state, pad, key, fresh === pad), pad);
+    setFresh(null);
+  };
+  const nextLabel = next === null ? f.padDone : next === 'quantity' ? (isElectric ? f.next.kwh : f.next.litres) : next === 'unitPrice' ? f.next.price : f.next.total;
+  /** A shortcut chip: the remembered amount goes in, and the next key on it starts over. */
+  const fill = (field: AmountField, n: number) => {
+    apply(editAmount(state, field, amountText(n, field)), field);
+    setFresh(field);
   };
 
+  const acceptReading = (km: number) => {
+    elsewhere();
+    setAcceptedSuggestion(km);
+    change((s) => ({ ...s, odometerKm: String(km), odometerAccepted: true }));
+  };
+  const typeReading = (raw: string) => {
+    setAcceptedSuggestion(null);
+    change((s) => editOdometer(s, raw));
+  };
+  // A backdated fill-up loses the suggestion (spec 4.10); one already accepted goes with it, so a real reading is typed.
+  const changeDate = (date: string) => {
+    const still = original ? null : suggestOdometer({ lastOdometerKm: lastKm, points, date });
+    const drop = acceptedSuggestion !== null && still?.km !== acceptedSuggestion;
+    if (drop) setAcceptedSuggestion(null);
+    change((s) => (drop ? { ...s, date, odometerKm: '', odometerAccepted: false } : { ...s, date }));
+  };
+  const switchFuel = () => {
+    const at = state.fuelType === null ? -1 : choice.options.indexOf(state.fuelType);
+    set('fuelType')(choice.options[(at + 1) % choice.options.length]);
+  };
+
+  /** The one place a successful save lands. */
+  const onSaved = (saved: FuelEntryResponse, previousKm: number | null) => {
+    if (original) {
+      const consumption = saved.consumption ?? null;
+      toast(consumption === null ? f.saved : f.savedWithConsumption(formatConsumption(consumption, saved.fuelType, locale)));
+      back();
+      return;
+    }
+    // An add lands on the saved sheet; Done goes back to where the flow started.
+    const km = previousKm === null ? null : saved.odometerKm - previousKm;
+    setSavedEntry({ entry: saved, kmSince: km !== null && km > 0 ? km : null });
+  };
   const send = () => {
     if (sending.current) return;
     sending.current = true;
+    // The reading of the fill-up before this one, read now: the refetch after the save moves the stats on.
+    const previousKm = points.length > 0 ? points[points.length - 1].odometerKm : null;
     save.mutate(toFuelEntryRequest(state), {
-      onSuccess: (saved) => {
-        const consumption = saved.consumption ?? null;
-        toast(consumption === null ? f.saved : f.savedWithConsumption(formatConsumption(consumption, saved.fuelType, locale)));
-        back();
-      },
+      onSuccess: (saved) => onSaved(saved, previousKm),
       onError: () => {
         sending.current = false;
       },
@@ -162,9 +260,11 @@ function Form({ vin, vehicleFuel, initial, original, lastKm, today }: FormProps)
       : isApiError(save.error, 'fuel-entry-not-found')
         ? f.notFound
         : errorMessage(save.error);
-  const unitLabel = isElectric ? f.quantityKwh : f.quantityLitres;
-  const priceLabel = isElectric ? f.priceKwh : f.priceLitre;
-  const helperFor = (field: AmountField) => (computed === field && state[field] !== '' ? f.computed : undefined);
+  const odometerCode = odometerBlurred ? check.errors.odometerKm : undefined;
+  const odometerError = odometerRefused ? f.odometerInconsistent : odometerCode === 'required' ? f.required : odometerCode === 'invalid' ? f.invalid : undefined;
+  const currencyCode = check.errors.currency;
+  const currencyProblem = currencyCode === 'required' ? f.required : currencyCode === 'invalid' ? f.invalid : undefined;
+  const unitShort = isElectric ? 'kWh' : 'L';
 
   return (
     <Screen
@@ -172,110 +272,76 @@ function Form({ vin, vehicleFuel, initial, original, lastKm, today }: FormProps)
       header={
         <AppBar
           onBack={back}
-          title={original ? en.fuelLog.edit : en.fuelLog.add}
-          right={<DateChip date={state.date} today={today} onPress={() => setExpanded(true)} />}
+          title={original ? en.fuelLog.edit : en.fuelLog.addFuel}
+          subtitle={carLine}
+          right={<DateChip date={state.date} today={today} maxDate={maxDate} onOpen={elsewhere} onChange={changeDate} />}
         />
       }
       footer={
-        <ActionBar
-          primary={{ title: f.save, onPress: submit, loading: save.isPending, disabled: !valid || !online }}
-          quiet={original ? { title: f.delete, danger: true, onPress: () => setDeleting(true), disabled: !online || remove.isPending } : undefined}
-        />
+        pad ? (
+          <NumberPad onKey={pressKey} onNext={() => setPad(next)} nextLabel={nextLabel} compact={compact} />
+        ) : (
+          <ActionBar
+            primary={{ title: f.save, onPress: submit, loading: save.isPending, disabled: !valid || !online }}
+            quiet={original ? { title: f.delete, danger: true, onPress: () => setDeleting(true), disabled: !online || remove.isPending } : undefined}
+          />
+        )
       }
     >
-      {choice.options.length > 1 ? (
-        <ChipGroup
-          label={f.fuelType}
-          options={choice.options}
-          value={state.fuelType}
-          labelOf={(t: FuelEntryType) => en.fuelLog.type[t]}
-          // A fuel is always chosen once picked: tapping the chosen one keeps it.
-          onChange={(t) => set('fuelType')(t ?? state.fuelType)}
-        />
-      ) : null}
-      <Field
-        label={f.odometer}
-        value={state.odometerKm}
-        onChangeText={set('odometerKm')}
-        onBlur={blur('odometerKm')}
-        keyboardType="number-pad"
-        maxLength={9}
-        autoFocus={original === null}
-        error={odometerRefused ? f.odometerInconsistent : fieldError('odometerKm')}
-        helper={check.hints.odometer && lastKm !== null ? f.belowLast(formatKm(lastKm)) : undefined}
+      <ReceiptCard
+        shown={{ total: shownAmount(state, 'total'), quantity: shownAmount(state, 'quantity'), unitPrice: shownAmount(state, 'unitPrice') }}
+        computed={computed}
+        active={pad}
+        currency={state.currency}
+        isElectric={isElectric}
+        fuelName={state.fuelType ? en.fuelLog.type[state.fuelType] : null}
+        onSwitchFuel={choice.options.length > 1 ? switchFuel : undefined}
+        onPick={pickAmount}
+        compact={compact}
       />
-      <Field
-        label={unitLabel}
-        value={state.quantity}
-        onChangeText={amount('quantity')}
-        onBlur={blur('quantity')}
-        keyboardType="decimal-pad"
-        error={fieldError('quantity')}
-        helper={helperFor('quantity')}
-      />
-      <Field
-        label={f.totalIn(state.currency)}
-        value={state.total}
-        onChangeText={amount('total')}
-        onBlur={blur('total')}
-        keyboardType="decimal-pad"
-        error={fieldError('total')}
-        helper={helperFor('total')}
-      />
-      <Field label={priceLabel} value={state.unitPrice} onChangeText={amount('unitPrice')} keyboardType="decimal-pad" helper={helperFor('unitPrice')} />
-      <View>
-        <Switch label={f.fullTank} value={state.fullTank} onValueChange={set('fullTank')} />
-        {state.fullTank ? null : (
-          <Text variant="caption" color="ink-muted">
-            {f.partialCaption}
-          </Text>
-        )}
-      </View>
-
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={f.moreDetails}
-        accessibilityState={{ expanded }}
-        onPress={() => setExpanded((now) => !now)}
-        style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: tokens.space['space-2'] }}
-      >
-        <Icon name={expanded ? 'down' : 'chevron'} size={18} color="ink-muted" />
-        <Text variant="label">{f.moreDetails}</Text>
-      </Pressable>
-      {expanded ? (
+      {pad ? (
         <>
-          <DateField
-            label={f.date}
-            accessibilityLabel={f.chooseDate(state.date)}
-            testID="fuel-date-picker"
-            value={state.date}
-            maxDate={maxDate}
-            onChange={set('date')}
-          />
-          {isElectric ? (
-            <ChipGroup label={en.fuelLog.charge.label} options={CHARGES} value={state.chargeType} labelOf={(c) => en.fuelLog.charge[c]} onChange={set('chargeType')} />
-          ) : (
-            <ChipGroup label={en.fuelLog.grade.label} options={GRADES} value={state.grade} labelOf={(g) => en.fuelLog.grade[g]} onChange={set('grade')} />
-          )}
-          <Field
-            label={f.currency}
-            value={state.currency}
-            onChangeText={(value) => set('currency')(value.toUpperCase())}
-            onBlur={blur('currency')}
-            autoCapitalize="characters"
-            maxLength={3}
-            error={fieldError('currency')}
-          />
-          <Field label={f.station} value={state.station} onChangeText={set('station')} maxLength={60} />
-          <Field label={f.note} value={state.note} onChangeText={set('note')} multiline maxLength={200} />
-          <View>
-            <Switch label={f.missed} value={state.missedPrevious} onValueChange={set('missedPrevious')} />
-            <Text variant="caption" color="ink-muted">
-              {f.missedHelp}
-            </Text>
-          </View>
+          <Text color="ink-muted">{f.anyTwo}</Text>
+          {last ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space['space-2'] }}>
+              <FilterChip label={f.sameAsLast(last.total.toFixed(2))} active={false} onPress={() => fill('total', last.total)} />
+              <FilterChip label={f.lastPrice(last.unitPrice.toFixed(2), unitShort)} active={false} onPress={() => fill('unitPrice', last.unitPrice)} />
+            </View>
+          ) : null}
         </>
       ) : null}
+      <TankGauge
+        full={state.fullTank}
+        onChange={(full) => {
+          elsewhere();
+          set('fullTank')(full);
+        }}
+      />
+      <RowsCard>
+        <OdometerRow
+          value={state.odometerKm}
+          accepted={state.odometerAccepted}
+          suggestion={suggestion}
+          editing={odometerOpen}
+          onEdit={() => {
+            setPad(null);
+            setOdometerOpen(true);
+          }}
+          onChangeText={typeReading}
+          onBlur={() => setOdometerBlurred(true)}
+          onAccept={acceptReading}
+          error={odometerError}
+          helper={check.hints.odometer && lastKm !== null ? f.belowLast(formatKm(lastKm)) : undefined}
+        />
+        <Divider />
+        <DetailsRow
+          problem={currencyProblem ? f.detailsProblem(f.currency, currencyProblem) : undefined}
+          onPress={() => {
+            elsewhere();
+            setDetailsOpen(true);
+          }}
+        />
+      </RowsCard>
 
       {saveProblem ? (
         <Text color="danger" accessibilityRole="alert">
@@ -283,10 +349,28 @@ function Form({ vin, vehicleFuel, initial, original, lastKm, today }: FormProps)
         </Text>
       ) : null}
 
+      <FillUpDetailsSheet
+        visible={detailsOpen}
+        details={state}
+        isElectric={isElectric}
+        currencyError={currencyProblem}
+        onChange={(patch) => change((s) => ({ ...s, ...patch }))}
+        onClose={() => setDetailsOpen(false)}
+      />
+      {savedEntry ? (
+        <SavedSheet
+          vin={vin}
+          saved={savedEntry.entry}
+          kmSince={savedEntry.kmSince}
+          today={today}
+          onDone={back}
+          onHistory={() => router.dismissTo(`/vehicles/${vin}/fuel` as never)}
+        />
+      ) : null}
       <ConfirmSheet
         visible={askingLarge}
         title={f.largeTitle}
-        body={f.largeBody(`${state.quantity} ${isElectric ? 'kWh' : 'L'}`)}
+        body={f.largeBody(`${state.quantity} ${unitShort}`)}
         confirmLabel={f.largeConfirm}
         dismissLabel={f.largeBack}
         onConfirm={confirmLarge}
@@ -306,6 +390,11 @@ function Form({ vin, vehicleFuel, initial, original, lastKm, today }: FormProps)
   );
 }
 
+function Divider() {
+  const { colors } = useTheme();
+  return <View style={{ height: 1, backgroundColor: colors.line, marginLeft: tokens.space['space-4'] + 22 + tokens.space['space-3'] }} />;
+}
+
 type Props = {
   vin: string;
   /** Edits this fill-up; without, adds one. */
@@ -317,11 +406,13 @@ type Props = {
 };
 
 /**
- * Adds a fill-up, or with `entryId` edits one. A new one starts from the last known km and the last entry's currency and
- * station; an edited one is found in the loaded history (there is no single-entry read), paging on until it turns up.
+ * Adds a fill-up, or with `entryId` edits one. A new one starts with the last entry's currency and station and offers an
+ * odometer reading from the car's history; an edited one is found in the loaded history (there is no single-entry read),
+ * paging on until it turns up.
  */
 export function FuelFormScreen({ vin, entryId, vehicleFuel, vehicleFailed, onRetryVehicle }: Props) {
   const back = useBack(`/vehicles/${vin}/fuel` as never);
+  const vehicle = useVehicle(vin).data;
   const stats = useFuelStats(vin, 'all');
   const entries = useFuelEntries(vin);
   const today = useMemo(() => formatLocalDate(new Date()), []);
@@ -331,15 +422,20 @@ export function FuelFormScreen({ vin, entryId, vehicleFuel, vehicleFailed, onRet
   useEffect(() => {
     if (searching) void fetchNextPage();
   }, [searching, fetchNextPage]);
+  const carLine = vehicle ? [`${vehicle.make} ${vehicle.model}`, vehicle.plate].filter(Boolean).join(' · ') : undefined;
+  // Every fuel's fill-ups: the km between them belong to the car, not to one fuel.
+  const points = useMemo(() => oldestFirst((stats.data?.byFuelType ?? []).flatMap((t) => t.points)), [stats.data]);
 
   let body: React.ReactElement;
   if (vehicleFuel !== undefined && entryId === undefined && settled(stats) && settled(entries)) {
-    const initial = initialForm({ vehicleFuel, lastEntry: entries.data?.[0] ?? null, lastKm: stats.data?.lastOdometerKm ?? null, today });
-    return <Form vin={vin} vehicleFuel={vehicleFuel} initial={initial} original={null} lastKm={stats.data?.lastOdometerKm ?? null} today={today} />;
+    const recent = entries.data ?? [];
+    const initial = initialForm({ vehicleFuel, lastEntry: recent[0] ?? null, today });
+    const lastKm = stats.data?.lastOdometerKm ?? null;
+    return <Form vin={vin} vehicleFuel={vehicleFuel} carLine={carLine} initial={initial} original={null} lastKm={lastKm} points={points} recent={recent} today={today} />;
   }
   if (vehicleFuel !== undefined && original) {
     // The last known km counts this very entry, so it says nothing about the edited reading.
-    return <Form vin={vin} vehicleFuel={vehicleFuel} initial={formOfEntry(original)} original={original} lastKm={null} today={today} />;
+    return <Form vin={vin} vehicleFuel={vehicleFuel} carLine={carLine} initial={formOfEntry(original)} original={original} lastKm={null} points={[]} recent={[]} today={today} />;
   }
   if (vehicleFuel === undefined && vehicleFailed) {
     body = <ErrorState onRetry={onRetryVehicle} />;
@@ -354,5 +450,5 @@ export function FuelFormScreen({ vin, entryId, vehicleFuel, vehicleFailed, onRet
       </View>
     );
   }
-  return <Screen header={<AppBar onBack={back} title={entryId === undefined ? en.fuelLog.add : en.fuelLog.edit} />}>{body}</Screen>;
+  return <Screen header={<AppBar onBack={back} title={entryId === undefined ? en.fuelLog.addFuel : en.fuelLog.edit} />}>{body}</Screen>;
 }

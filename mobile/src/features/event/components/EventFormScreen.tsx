@@ -17,7 +17,7 @@ import { useTimeline } from '../api/useTimeline';
 import { useUpdateEvent } from '../api/useUpdateEvent';
 import { EVENT_TYPES, eventFormSchema, formInputOf, maxEventDate, newFormInput, presetFormInput, toEventRequest, typeDefaults } from '../model/eventForm';
 import type { EventForm, EventFormInput, EventPreset, EventType } from '../model/eventForm';
-import { EVENT_TYPE_CONFIG } from '../model/eventTypes';
+import { eventTypeConfig } from '../model/eventTypes';
 import { eventSummary } from '../model/eventSummary';
 import { MAX_STAGED } from '../model/stagedFiles';
 import type { StagedFile } from '../model/stagedFiles';
@@ -53,7 +53,7 @@ function TypePicker({ value, onChange }: { value: EventType; onChange(type: Even
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space['space-2'] }}>
         {EVENT_TYPES.map((type) => {
           const selected = type === value;
-          const config = EVENT_TYPE_CONFIG[type];
+          const config = eventTypeConfig(type);
           return (
             <Pressable
               key={type}
@@ -123,7 +123,7 @@ function Form({ vin, original, preset }: { vin: string; original: EventResponse 
   const type = useWatch({ control, name: 'type' });
   const validFrom = useWatch({ control, name: 'validFrom' });
   const details = useWatch({ control, name: 'details' });
-  const config = EVENT_TYPE_CONFIG[type];
+  const config = eventTypeConfig(type);
   const usesFrom = config.validity === 'computed' || config.validity === 'range';
   const usesUntil = config.validity === 'untilOptional' || config.validity === 'untilRequired' || config.validity === 'range';
   // Editing clears a settled server error. A request in flight must never be reset: that would detach its callbacks.
@@ -245,7 +245,7 @@ function Form({ vin, original, preset }: { vin: string; original: EventResponse 
       {documented ? (
         <>
           <Text color="ink-muted">{en.event.documentedNote}</Text>
-          <ReadOnly label={en.event.typeLabel} value={EVENT_TYPE_CONFIG[original.type].label()} />
+          <ReadOnly label={en.event.typeLabel} value={eventTypeConfig(original.type).label()} />
           <ReadOnly label={en.event.date} value={original.date} />
           <ReadOnly label={en.event.odometer} value={String(original.odometerKm)} />
           <ReadOnly label={en.event.cost} value={`${original.costAmount} ${original.currency}`} />

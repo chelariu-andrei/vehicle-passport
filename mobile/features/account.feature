@@ -10,7 +10,7 @@ Feature: Account
   Scenario: Profile card shows name, email and counts
     Given my profile has the name "Ana Pop" and one car and one passport
     When I open Account
-    Then I see "Ana Pop", my email and the counts 1 car, 0 entries and 1 passport
+    Then I see "Ana Pop", my email and the counts 1 car, 0 records and 1 passport
 
   Scenario: Edit name persists after reload
     When I change my name to "Ion Vasile" on Profile and save

@@ -286,14 +286,19 @@ defineFeature(feature, (test) => {
     await doneTitle();
   }
 
-  test('Add first service scans for this car', ({ given, when, then }) => {
+  test('The last step opens the new car, not scanning', ({ given, then, when }) => {
     given('I am on the last screen', lastScreen);
+    then('nothing on it offers scanning', () => {
+      expect(screen.queryByRole('button', { name: /scan/i })).toBeNull();
+      expect(screen.queryByText(/scan/i)).toBeNull();
+    });
     when(/^I choose "(.*)"$/, async (name: string) => {
       await press(name);
     });
-    then("the capture screen opens for the new car's VIN", async () => {
-      await waitFor(() => expect(screen).toHavePathname('/scans/new'));
-      expect(screen).toHaveSearchParams({ vin: NEW_VIN });
+    then('the Car tab shows the new car', async () => {
+      await waitFor(() => expect(screen).toHavePathname('/'));
+      expect(await screen.findByText(NAME)).toBeTruthy();
+      expect(screen.queryByText(en.look.doneTitle(NAME))).toBeNull();
     });
   });
 

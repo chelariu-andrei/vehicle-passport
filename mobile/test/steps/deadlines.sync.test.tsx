@@ -50,7 +50,7 @@ const fireTimes = () => pending.map((r) => ((r.trigger as { date: Date }).date a
 
 /* Every screen but the one a test opens stays inert, so only the sync asks for the documents. */
 const inert = () => null;
-const quietTabs = { '(tabs)/index': inert, '(tabs)/scans': inert, '(tabs)/passports': inert };
+const quietTabs = { '(tabs)/index': inert, '(tabs)/scans': inert, '(tabs)/passports': inert, '(tabs)/history': inert };
 
 /* The app's AppState subscriptions, so a test can send it to the background and back. */
 type Handler = (state: string) => void;

@@ -779,7 +779,7 @@ export interface components {
             contrastRoof?: boolean;
         };
         /** @enum {string} */
-        EventType: "SERVICE" | "REPAIR" | "TIRES" | "ITP" | "ROVINIETA" | "INSURANCE" | "SAFETY_EQUIPMENT" | "OTHER";
+        EventType: "SERVICE" | "REPAIR" | "TIRES" | "ITP" | "ROVINIETA" | "INSURANCE" | "SAFETY_EQUIPMENT" | "OTHER" | "ACCIDENT";
         /**
          * @description The event types a scan can be confirmed as.
          * @enum {string}
@@ -1058,6 +1058,8 @@ export interface components {
             fuelType: components["schemas"]["FuelEntryType"];
             unit: components["schemas"]["FuelUnit"];
             avgConsumption?: number | null;
+            /** @description Weighted average consumption over the period of the same length just before the selected one; null for `all` or with no segment there. */
+            previousAvgConsumption?: number | null;
             lastConsumption?: number | null;
             avgUnitPrice?: number | null;
             segmentCount: number;

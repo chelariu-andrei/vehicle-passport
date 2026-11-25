@@ -5,7 +5,7 @@ import { Card, Icon, Skeleton, Text, tokens, useTheme } from '@/shared/design';
 import { useStrings } from '@/shared/i18n';
 
 import type { TimelineSummary } from '../api/useTimelineSummary';
-import { EVENT_TYPE_CONFIG, formatMoney, groupThousands } from '../model/eventTypes';
+import { eventTypeConfig, formatMoney, groupThousands } from '../model/eventTypes';
 
 const TOP_TYPES = 4;
 const SWATCH = 8;
@@ -35,8 +35,8 @@ function TypeCounts({ counts }: { counts: TimelineSummary['countsByType'] }) {
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: tokens.space['space-3'], rowGap: tokens.space['space-1'] }}>
       {shown.map(({ type, count }) => (
         <View key={type} style={{ flexDirection: 'row', alignItems: 'center', gap: tokens.space['space-1'] }}>
-          <View style={{ width: SWATCH, height: SWATCH, borderRadius: SWATCH / 2, backgroundColor: colors[EVENT_TYPE_CONFIG[type].tint] }} />
-          <Text variant="caption">{`${EVENT_TYPE_CONFIG[type].label()} ${count}`}</Text>
+          <View style={{ width: SWATCH, height: SWATCH, borderRadius: SWATCH / 2, backgroundColor: colors[eventTypeConfig(type).tint] }} />
+          <Text variant="caption">{`${eventTypeConfig(type).label()} ${count}`}</Text>
         </View>
       ))}
       {more > 0 ? (

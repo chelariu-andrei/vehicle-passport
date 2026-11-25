@@ -206,6 +206,34 @@ class FuelStatsServiceTest {
         assertTrue(d.gradeComparison().isEmpty());
     }
 
+    private void chainWithOldAndMid() {
+        diesel("2025-09-01", 10000, "40.0", "300.00");
+        diesel("2025-09-17", 10500, "40.0", "300.00");
+        diesel("2026-02-17", 11000, "35.0", "260.00");
+        diesel("2026-09-17", 11500, "30.0", "220.00");
+    }
+
+    @Test
+    void previousAverageCoversTheSameLengthBefore() {
+        chainWithOldAndMid();
+        FuelStatsView.FuelTypeStats d = service.stats(owner, VIN, "6m").byFuelType().get(0);
+        assertEquals(new BigDecimal("6.00"), d.avgConsumption());
+        assertEquals(new BigDecimal("7.00"), d.previousAvgConsumption());
+    }
+
+    @Test
+    void previousAverageIsNullForAll() {
+        chainWithOldAndMid();
+        assertNull(service.stats(owner, VIN, "all").byFuelType().get(0).previousAvgConsumption());
+    }
+
+    @Test
+    void previousAverageIsNullWithoutEarlierSegments() {
+        diesel("2026-08-17", 10000, "40.0", "300.00");
+        diesel("2026-09-17", 10500, "30.0", "220.00");
+        assertNull(service.stats(owner, VIN, "6m").byFuelType().get(0).previousAvgConsumption());
+    }
+
     @Test
     void unknown_period_is_validation_failed() {
         DomainException e = assertThrows(DomainException.class, () -> service.stats(owner, VIN, "2w"));

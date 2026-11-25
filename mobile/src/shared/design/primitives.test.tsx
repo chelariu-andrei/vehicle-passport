@@ -1,10 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
-import { AccessibilityInfo, Text as RNText } from 'react-native';
+import { AccessibilityInfo, Platform, Text as RNText } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { en } from '@/shared/i18n/en';
 
+import { tokens } from './tokens.generated';
+import { BUTTON_HEIGHT } from './primitives/Button';
 import { ActionBar, AppBar, AsyncList, Button, ConfirmSheet, EvidenceBadge, Field, FilterChip, SelectSheet, Ground, Screen, ThemeProvider, toast, ToastHost } from '.';
 
 const METRICS = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, left: 0, right: 0, bottom: 34 } };
@@ -48,6 +50,41 @@ describe('Button', () => {
     await render(<Button title="Save" onPress={onPress} loading />);
     await fireEvent.press(screen.getByRole('button'));
     expect(onPress).not.toHaveBeenCalled();
+  });
+});
+
+describe('Button system', () => {
+  const flat = (style: unknown) => Object.assign({}, ...[style].flat(Infinity).filter(Boolean));
+
+  it.each(['primary', 'secondary', 'danger'] as const)('%s is a 52 pt pill with a 16 pt semibold label', async (kind) => {
+    await render(<Button kind={kind} title="Go" onPress={jest.fn()} />);
+    const style = flat(screen.getByRole('button').props.style);
+    expect(BUTTON_HEIGHT).toBe(52);
+    expect(style.minHeight).toBe(52);
+    expect(style.borderRadius).toBe(tokens.radius['radius-pill']);
+    const label = flat(screen.getByText('Go').props.style);
+    expect(label.fontSize).toBe(16);
+    expect(label.fontFamily).toBe('Figtree_600SemiBold');
+  });
+
+  it('quiet is 48 tall with a 15 pt brand label', async () => {
+    await render(<Button kind="quiet" title="Later" onPress={jest.fn()} />);
+    expect(flat(screen.getByRole('button').props.style).minHeight).toBe(48);
+    const label = flat(screen.getByText('Later').props.style);
+    expect(label.fontSize).toBe(15);
+    expect(label.color).toBe(tokens.color.dark.brand);
+  });
+
+  it('quiet danger uses the danger colour', async () => {
+    await render(<Button kind="quiet" danger title="Delete" onPress={jest.fn()} />);
+    expect(flat(screen.getByText('Delete').props.style).color).toBe(tokens.color.dark.danger);
+  });
+
+  it('fill makes the button full width, and ActionBar fills by default', async () => {
+    await render(<Button fill title="Wide" onPress={jest.fn()} />);
+    expect(flat(screen.getByRole('button').props.style).alignSelf).toBe('stretch');
+    await render(<ActionBar primary={{ title: 'Bar', onPress: jest.fn() }} />);
+    expect(flat(screen.getByLabelText('Bar').props.style).alignSelf).toBe('stretch');
   });
 });
 
@@ -201,6 +238,18 @@ describe('Screen', () => {
     expect(within(scroll).queryByText('head')).toBeNull();
     expect(screen.getByText('foot')).toBeTruthy();
   });
+
+  it('adds 24 bottom padding to the scroll content', async () => {
+    await render(
+      <SafeAreaProvider initialMetrics={METRICS}>
+        <Screen scroll>
+          <RNText>body</RNText>
+        </Screen>
+      </SafeAreaProvider>,
+    );
+    const style = Object.assign({}, ...[screen.getByTestId('screen-scroll').props.contentContainerStyle].flat(Infinity));
+    expect(style.paddingBottom).toBe(24);
+  });
 });
 
 describe('Ground', () => {
@@ -242,6 +291,20 @@ describe('FilterChip', () => {
     expect(chip.props.accessibilityState.selected).toBe(true);
     await fireEvent.press(chip);
     expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['ios', 4],
+    ['android', 6],
+  ] as const)('on %s the hit area grows the 36 pt chip by %s pt above and below', async (os, slop) => {
+    const original = Platform.OS;
+    Platform.OS = os;
+    try {
+      await render(<FilterChip label="Type" active={false} onPress={jest.fn()} />);
+      expect(screen.getByRole('button').props.hitSlop).toEqual({ top: slop, bottom: slop });
+    } finally {
+      Platform.OS = original;
+    }
   });
 });
 

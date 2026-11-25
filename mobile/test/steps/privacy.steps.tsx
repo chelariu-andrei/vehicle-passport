@@ -9,7 +9,7 @@ import type { FakeApi } from '../fake-api';
 setJestCucumberConfiguration({ errors: true });
 const feature = loadFeature('../../features/privacy.feature', { loadRelativePath: true });
 
-const inertTabs = { '(tabs)/index': () => null, '(tabs)/scans': () => null, '(tabs)/passports': () => null };
+const inertTabs = { '(tabs)/index': () => null, '(tabs)/scans': () => null, '(tabs)/passports': () => null, '(tabs)/history': () => null };
 const marketing = () => screen.findByRole('switch', { name: en.privacy.marketing });
 const analytics = () => screen.findByRole('switch', { name: en.privacy.analytics });
 

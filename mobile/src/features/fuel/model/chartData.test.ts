@@ -1,4 +1,4 @@
-import { consumptionSeries, monthlyBars, priceSeries, type StatsPoint } from './chartData';
+import { consumptionSeries, monthlyBars, type StatsPoint } from './chartData';
 
 const point = (n: number, o: Partial<StatsPoint> = {}): StatsPoint => ({
   entryId: `e${n}`,
@@ -29,14 +29,6 @@ describe('consumptionSeries', () => {
   test('the alert point is flagged', () => {
     const series = consumptionSeries([point(1, { consumption: 6.8 }), point(2, { consumption: 8.4 })], 'e2');
     expect(series.map((p) => p.flagged)).toEqual([false, true]);
-  });
-});
-
-describe('priceSeries', () => {
-  test('every entry is a point', () => {
-    const series = priceSeries([point(1), point(2)]);
-    expect(series.map((p) => p.y)).toEqual([7.1, 7.2]);
-    expect(priceSeries([])).toEqual([]);
   });
 });
 

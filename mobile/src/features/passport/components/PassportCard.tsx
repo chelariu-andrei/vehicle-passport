@@ -2,16 +2,26 @@ import { useRouter } from 'expo-router';
 import { Pressable, View } from 'react-native';
 
 import type { VehicleResponse } from '@/features/vehicle';
-import { Card, Icon, Text, tokens } from '@/shared/design';
+import { Card, Icon, Text, tokens, useTheme } from '@/shared/design';
 import { en } from '@/shared/i18n/en';
 
 import { formatDate, passportHeader } from '../model/display';
 import type { PassportResponse } from '../model/display';
 
 /** One passport in the list. The status is a word, never colour alone, and the label is "Frozen snapshot". */
-export function PassportCard({ passport, vehicles }: { passport: PassportResponse; vehicles: VehicleResponse[] }) {
+export function PassportCard({
+  passport,
+  vehicles,
+  hero = false,
+}: {
+  passport: PassportResponse;
+  vehicles: VehicleResponse[];
+  hero?: boolean;
+}) {
   const router = useRouter();
+  const { colors, scheme } = useTheme();
   const header = passportHeader(passport, vehicles);
+  const tone = hero ? 'on-brand-deep' : 'ink-muted';
   const status = en.passport.status[passport.status];
   const expiry = passport.expiresAt ? en.passport.expires(formatDate(passport.expiresAt)) : en.passport.noExpiry;
 
@@ -21,22 +31,54 @@ export function PassportCard({ passport, vehicles }: { passport: PassportRespons
       accessibilityLabel={`${header}, ${passport.vin}, ${status}`}
       onPress={() => router.push(`/passports/${passport.id}`)}
     >
-      <Card style={{ gap: tokens.space['space-2'] }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: tokens.space['space-2'] }}>
-          <Icon name="doc" size={16} color="ink-muted" />
-          <Text variant="caption" color="ink-muted">
+      <Card
+        style={[
+          { gap: tokens.space['space-2'] },
+          hero && {
+            backgroundColor: colors['brand-deep'],
+            borderRadius: tokens.radius['radius-xl'],
+            boxShadow: tokens.shadow[scheme]['shadow-lift'],
+          },
+        ]}
+      >
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: tokens.space['space-2'],
+          }}
+        >
+          <Icon name="doc" size={16} color={tone} />
+          <Text variant="caption" color={tone} style={{ flex: 1 }}>
             {en.passport.frozen}
           </Text>
         </View>
-        <Text variant="title-lg">{header}</Text>
+        <Text variant="title-lg" color={hero ? 'on-brand-deep' : undefined}>
+          {header}
+        </Text>
         {header !== passport.vin ? (
-          <Text variant="vin-sm" color="ink-muted">
+          <Text variant="vin-sm" color={tone}>
             {passport.vin}
           </Text>
         ) : null}
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          <Text variant="label">{status}</Text>
-          <Text color="ink-muted">{expiry}</Text>
+          {hero ? (
+            <View
+              style={{
+                backgroundColor: colors.brand,
+                borderRadius: tokens.radius['radius-sm'],
+                paddingHorizontal: tokens.space['space-2'],
+                paddingVertical: tokens.space['space-1'],
+              }}
+            >
+              <Text variant="caption" color="on-brand">
+                {status}
+              </Text>
+            </View>
+          ) : (
+            <Text variant="label">{status}</Text>
+          )}
+          <Text color={tone}>{expiry}</Text>
         </View>
       </Card>
     </Pressable>

@@ -7,7 +7,7 @@ import { en } from '@/shared/i18n/en';
 
 import { openApp } from './harness';
 
-const inertTabs = { '(tabs)/index': () => null, '(tabs)/scans': () => null, '(tabs)/passports': () => null };
+const inertTabs = { '(tabs)/index': () => null, '(tabs)/scans': () => null, '(tabs)/passports': () => null, '(tabs)/history': () => null };
 const authenticate = LocalAuthentication.authenticateAsync as jest.Mock;
 const hasHardware = LocalAuthentication.hasHardwareAsync as jest.Mock;
 const isEnrolled = LocalAuthentication.isEnrolledAsync as jest.Mock;

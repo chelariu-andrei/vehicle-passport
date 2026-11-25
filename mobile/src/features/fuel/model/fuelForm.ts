@@ -10,6 +10,8 @@ export type AmountField = 'quantity' | 'unitPrice' | 'total';
 export type FuelFormState = {
   date: string;
   odometerKm: string;
+  /** The reading was typed, or a suggestion was tapped to accept it. A suggestion alone never saves. */
+  odometerAccepted: boolean;
   fuelType: FuelEntryType | null;
   quantity: string;
   unitPrice: string;
@@ -75,12 +77,81 @@ export function editAmount(state: FuelFormState, field: AmountField, raw: string
   return next;
 }
 
+/** The user typed a reading: it counts as accepted. */
+export function editOdometer(state: FuelFormState, raw: string): FuelFormState {
+  return { ...state, odometerKm: raw, odometerAccepted: true };
+}
+
+export type PadKey = '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | '.' | 'del';
+
+/** Decimals the pad lets each amount take: money in cents, quantity and price to what the server keeps. */
+export const AMOUNT_DECIMALS: Record<AmountField, number> = { total: 2, quantity: 3, unitPrice: 3 };
+const MAX_WHOLE_DIGITS = 6;
+
+/** One key pressed on the number pad: one decimal point, no leading zeros, at most `decimals` after the point. */
+export function padKey(raw: string, key: PadKey, decimals: number): string {
+  if (key === 'del') return raw.slice(0, -1);
+  const [whole, fraction] = raw.split('.');
+  if (key === '.') return fraction !== undefined ? raw : `${raw === '' ? '0' : raw}.`;
+  if (fraction !== undefined) return fraction.length >= decimals ? raw : raw + key;
+  if (whole === '0') return key;
+  return whole.length >= MAX_WHOLE_DIGITS ? raw : raw + key;
+}
+
+/** The amount worked out from the other two, if two are typed. */
+export function computedAmount(state: FuelFormState): AmountField | undefined {
+  return state.touched.length === 2 ? (['total', 'quantity', 'unitPrice'] as const).find((f) => !state.touched.includes(f)) : undefined;
+}
+
+/** Where the pad's Next goes after `current`: the next amount still empty and not worked out, or null when there is none. */
+export function nextAmount(state: FuelFormState, current: AmountField): AmountField | null {
+  const order: AmountField[] = ['total', 'quantity', 'unitPrice'];
+  const computed = computedAmount(state);
+  const start = order.indexOf(current);
+  for (let i = 1; i < order.length; i++) {
+    const field = order[(start + i) % order.length];
+    if (field !== computed && state[field].trim() === '') return field;
+  }
+  return null;
+}
+
+/**
+ * How many decimals a worked-out amount shows: money in cents, quantity to the litre's thousandth it is stored with,
+ * and the price in cents as on the pump board (the board's "6.43"). Never fewer than two.
+ */
+const SHOWN_DECIMALS: Record<AmountField, number> = { total: 2, quantity: AMOUNT_DECIMALS.quantity, unitPrice: 2 };
+
+/** An amount as the receipt shows it: typed ones as typed, the worked-out one rounded to what its field shows. */
+export function shownAmount(state: FuelFormState, field: AmountField): string {
+  const raw = state[field];
+  if (raw === '' || computedAmount(state) !== field) return raw;
+  const n = parseDecimal(raw);
+  if (n === null) return raw;
+  const text = n.toFixed(SHOWN_DECIMALS[field]);
+  // Trailing zeros beyond the second decimal say nothing: 40.000 shows as 40.00.
+  return text.replace(/(\.\d\d\d*?)0+$/, '$1');
+}
+
+/** A remembered amount (a shortcut chip) as the pad would have typed it: the decimals its field takes. */
+export function amountText(n: number, field: AmountField): string {
+  return n.toFixed(AMOUNT_DECIMALS[field]);
+}
+
+/**
+ * One pad key into `field`. A worked-out or untouched amount, or one a chip just filled (`fresh`), is replaced by the
+ * key rather than appended to.
+ */
+export function typeOnPad(state: FuelFormState, field: AmountField, key: PadKey, fresh: boolean): FuelFormState {
+  const base = fresh || !state.touched.includes(field) ? '' : state[field];
+  return editAmount(state, field, padKey(base, key, AMOUNT_DECIMALS[field]));
+}
+
 export function validateFuelForm(state: FuelFormState, ctx: FuelFormContext): FuelFormValidation {
   const errors: FuelFormValidation['errors'] = {};
   const hints: FuelFormValidation['hints'] = {};
 
   const km = /^\d+$/.test(state.odometerKm.trim()) ? Number(state.odometerKm.trim()) : null;
-  if (state.odometerKm.trim() === '') errors.odometerKm = 'required';
+  if (state.odometerKm.trim() === '' || !state.odometerAccepted) errors.odometerKm = 'required';
   else if (km === null) errors.odometerKm = 'invalid';
   else if (ctx.lastKm !== null && km < ctx.lastKm) hints.odometer = 'below-last';
 

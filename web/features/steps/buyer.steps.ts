@@ -253,6 +253,15 @@ Given('a passport with an OTHER event {string} and a custom field {string}', (la
   ];
 });
 
+Given('a passport with an ACCIDENT event', () => {
+  s.events = [extended({ type: 'ACCIDENT' })];
+});
+
+Then('the page does not contain {string}', async (text: string) => {
+  await ensureLoaded();
+  assert.ok(!s.body.includes(text));
+});
+
 Given('a passport with a fire extinguisher expiring in {int} days', (days: number) => {
   s.events = [
     extended({

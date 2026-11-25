@@ -1,8 +1,22 @@
 Feature: Full timeline
 
-  Scenario: The compact history opens the full timeline
+  Scenario: History tab
+    Given I own two cars and the first has a service
+    When I open the History tab
+    Then I see the first car's records under "History · 1 record", with no Back button
+    When I choose "Add Record"
+    Then the record form opens for the first car
+    When I go back and switch to the second car
+    Then the History tab lists the second car's records
+
+  Scenario: History tab with no car
+    Given I have no cars
+    When I open the History tab
+    Then I see "Add your first car" and "Add a car"
+
+  Scenario: The old timeline link still works
     Given a car with events
-    When I tap "Open full timeline" next to History
+    When I open its timeline link
     Then the Timeline screen opens for that car
 
   Scenario: Events sit on a rail, newest first, grouped by year
@@ -23,7 +37,7 @@ Feature: Full timeline
 
   Scenario: Nothing matches
     Given the filtered timeline is empty
-    Then I see "No events match these filters"
+    Then I see "No records match these filters"
     And "Clear filters" resets every filter
 
   Scenario: Costs per currency
@@ -46,5 +60,5 @@ Feature: Full timeline
   Scenario: A failed page offers a retry
     Given the timeline has more than one page and the second page fails once
     When I scroll to the end of the list
-    Then the list ends with "Couldn't load more events" and a retry
+    Then the list ends with "Couldn't load more records" and a retry
     And retrying loads the next page

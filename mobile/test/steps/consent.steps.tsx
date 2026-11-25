@@ -16,7 +16,7 @@ import type { FakeApi } from '../fake-api';
 setJestCucumberConfiguration({ errors: true });
 const feature = loadFeature('../../features/consent.feature', { loadRelativePath: true });
 
-const inertTabs = { '(tabs)/index': () => null, '(tabs)/scans': () => null, '(tabs)/passports': () => null };
+const inertTabs = { '(tabs)/index': () => null, '(tabs)/scans': () => null, '(tabs)/passports': () => null, '(tabs)/history': () => null };
 const acceptButton = () => screen.getByRole('button', { name: en.consent.accept });
 const termsBox = () => screen.getByRole('checkbox', { name: new RegExp(en.auth.termsLabel) });
 const marketing = () => screen.getByRole('switch', { name: en.consent.marketing });

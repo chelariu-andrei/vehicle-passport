@@ -521,6 +521,15 @@ describe('timeline filters and summary', () => {
   });
 });
 
+test('the timeline accepts the ACCIDENT type filter', async () => {
+  api.state.vehicles.push(aVehicle());
+  api.state.events[VIN] = [anEvent({ type: 'ACCIDENT', date: '2024-03-10', odometerKm: 5000 }), anEvent({ date: '2024-04-10' })];
+  const page = await send('GET', `/vehicles/${VIN}/timeline?type=ACCIDENT`, { headers: auth }).then((r) => r.json());
+  expect(page.items.map((e: { type: string }) => e.type)).toEqual(['ACCIDENT']);
+  const summary = await send('GET', `/vehicles/${VIN}/timeline/summary`, { headers: auth }).then((r) => r.json());
+  expect(summary.countsByType).toContainEqual({ type: 'ACCIDENT', count: 1 });
+});
+
 test('a period resting on one reading has no distance and no fromKm', async () => {
   api.state.vehicles.push(aVehicle());
   api.state.events[VIN] = [anEvent({ date: '2024-03-10', odometerKm: 5000 }), anEvent({ date: '2024-04-10', odometerKm: null })];
@@ -615,6 +624,15 @@ describe('fuel operations', () => {
     const s = await stats.json();
     expect(s.byFuelType[0].avgConsumption).toBe(7);
     expect(s.lastOdometerKm).toBe(10_600);
+    expect(api.violations).toEqual([]);
+  });
+
+  test('fake_fuel_stats_by_type_carries_a_null_previous_average', async () => {
+    await addCar();
+    await post(entry());
+    await post(entry({ date: '2026-10-20', odometerKm: 10_600, quantity: 42, total: 315 }));
+    const s = await send('GET', `/vehicles/${VIN}/fuel/stats`, { headers: auth }).then((r) => r.json());
+    expect(s.byFuelType[0].previousAvgConsumption).toBeNull();
     expect(api.violations).toEqual([]);
   });
 

@@ -24,6 +24,7 @@ const TONE: Record<string, number> = { ESTIMATED: 1, USER_CONFIRMED: 2, DOCUMENT
 const TYPES: Record<string, string> = {
   SERVICE: 'Service',
   REPAIR: 'Repair',
+  ACCIDENT: 'Accident',
   TIRES: 'Tires',
   ITP: 'ITP',
   ROVINIETA: 'Rovinieta',

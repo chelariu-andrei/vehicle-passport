@@ -29,7 +29,7 @@ public record FuelStatsView(String currency, Period period, Integer lastOdometer
     }
 
     public record FuelTypeStats(FuelEntryType fuelType, FuelUnit unit, BigDecimal avgConsumption,
-            BigDecimal lastConsumption, BigDecimal avgUnitPrice, int segmentCount, List<Point> points, Alert alert,
+            BigDecimal previousAvgConsumption, BigDecimal lastConsumption, BigDecimal avgUnitPrice, int segmentCount, List<Point> points, Alert alert,
             List<GradeStats> gradeComparison) {
     }
 

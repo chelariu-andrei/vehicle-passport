@@ -8,7 +8,7 @@ import { ro } from '@/shared/i18n/ro';
 
 import { openApp } from './harness';
 
-const inertTabs = { '(tabs)/index': () => null, '(tabs)/scans': () => null, '(tabs)/passports': () => null };
+const inertTabs = { '(tabs)/index': () => null, '(tabs)/scans': () => null, '(tabs)/passports': () => null, '(tabs)/history': () => null };
 
 beforeEach(async () => {
   await AsyncStorage.setItem('language', 'ro');

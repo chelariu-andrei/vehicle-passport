@@ -3,18 +3,17 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, useWindowDimensions, View } from 'react-native';
 
-import { DeadlinesBell } from '@/features/deadlines';
-import { HistoryList } from '@/features/event';
-import { FuelCarRow } from '@/features/fuel';
+import { DeadlinesRow } from '@/features/deadlines';
+import { FuelCard } from '@/features/fuel';
 import { errorMessage, forgetVehicle, useRefetchOnFocus } from '@/shared/api';
 import {
   ActionBar,
-  Button,
   ConfirmSheet,
   EmptyState,
   ErrorState,
   Icon,
   Screen,
+  SettingsGroup,
   Skeleton,
   Text,
   toast,
@@ -166,9 +165,9 @@ function ActiveCar({ car, onlyCar }: { car: VehicleResponse; onlyCar: boolean })
   const items: MenuItem[] = [
     { title: en.vehicle.edit, onPress: () => router.push(`/vehicles/${vin}/edit`) },
     { title: en.look.change, onPress: () => router.push(`/vehicles/${vin}/look`) },
-    { title: en.vehicle.release, onPress: () => setConfirming(true), danger: true },
     // With one car the title opens nothing, so adding another lives here.
     ...(onlyCar ? [{ title: en.cars.add, onPress: () => router.push('/onboarding') }] : []),
+    { title: en.vehicle.release, onPress: () => setConfirming(true), danger: true },
   ];
 
   return (
@@ -177,21 +176,19 @@ function ActiveCar({ car, onlyCar }: { car: VehicleResponse; onlyCar: boolean })
       header={
         <Header
           right={
-            <>
-              <DeadlinesBell vin={vin} />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={en.vehicle.more}
-                onPress={() => setMenu(true)}
-                style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
-              >
-                <Icon name="more" />
-              </Pressable>
-            </>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={en.vehicle.more}
+              onPress={() => setMenu(true)}
+              style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
+            >
+              <Icon name="more" />
+            </Pressable>
           }
         />
       }
-      footer={<ActionBar primary={{ title: en.vehicle.scanInvoice, onPress: () => router.push(`/scans/new?vin=${vin}`) }} />}
+      // The one thing that recurs often enough to sit here. Records and passports live in their own tabs.
+      footer={<ActionBar primary={{ title: en.fuelLog.addFuel, onPress: () => router.push(`/vehicles/${vin}/fuel/new` as never) }} />}
     >
       {/* The stage never gates the rest of the screen: it shows a still until the 3D is ready. */}
       <View style={{ height: height * STAGE_SHARE, borderRadius: tokens.radius['radius-lg'], overflow: 'hidden' }}>
@@ -203,22 +200,15 @@ function ActiveCar({ car, onlyCar }: { car: VehicleResponse; onlyCar: boolean })
 
       {hasLook(shown) ? null : <MakeItYoursRow vin={vin} />}
 
-      <CarFacts car={shown} />
-
       {pending > 0 ? <ClaimsBanner count={pending} onReview={() => router.push(`/vehicles/${vin}/claims`)} /> : null}
 
-      <View style={{ flexDirection: 'row', gap: tokens.space['space-3'] }}>
-        <View style={{ flex: 1 }}>
-          <Button kind="secondary" title={en.vehicle.addEvent} onPress={() => router.push(`/vehicles/${vin}/events/new`)} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Button kind="secondary" title={en.vehicle.createPassport} onPress={() => router.push(`/vehicles/${vin}/passports/new`)} />
-        </View>
-      </View>
+      <CarFacts car={shown} />
 
-      <FuelCarRow vin={vin} />
+      <FuelCard vin={vin} vehicleFuel={shown.fuel} />
 
-      <HistoryList vin={vin} />
+      <SettingsGroup>
+        <DeadlinesRow vin={vin} />
+      </SettingsGroup>
 
       <OverflowMenu visible={menu} items={items} onClose={() => setMenu(false)} />
       <ConfirmSheet

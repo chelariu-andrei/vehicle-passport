@@ -3,7 +3,7 @@ import type { components } from '@/shared/api/generated/schema';
 export type StatsPoint = components['schemas']['FuelStatsPoint'];
 export type MonthCost = components['schemas']['FuelMonthCost'];
 
-export type ChartPoint = { x: number; y: number; label: string; flagged: boolean };
+export type ChartPoint = { x: number; y: number; label: string; flagged: boolean; /** The fill-up the point stands for. */ id?: string };
 export type Bar = { label: string; value: number; partial: boolean };
 
 const time = (date: string) => Date.parse(`${date}T00:00:00Z`);
@@ -13,13 +13,7 @@ export function consumptionSeries(points: StatsPoint[], alertEntryId: string | n
   return points
     .filter((p) => p.consumption !== null && p.consumption !== undefined)
     .sort((a, b) => time(a.date) - time(b.date))
-    .map((p) => ({ x: time(p.date), y: p.consumption as number, label: p.date, flagged: p.entryId === alertEntryId }));
-}
-
-export function priceSeries(points: StatsPoint[]): ChartPoint[] {
-  return [...points]
-    .sort((a, b) => time(a.date) - time(b.date))
-    .map((p) => ({ x: time(p.date), y: p.unitPrice, label: p.date, flagged: false }));
+    .map((p) => ({ x: time(p.date), y: p.consumption as number, label: p.date, flagged: p.entryId === alertEntryId, id: p.entryId }));
 }
 
 const MONTHS_SHOWN = { '3m': 3, '6m': 6, '12m': 12, all: Number.POSITIVE_INFINITY } as const;

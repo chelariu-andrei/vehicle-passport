@@ -43,7 +43,7 @@ public final class ValidityStatusPolicy {
                 case FIRE_EXTINGUISHER -> ValidityGroup.EXTINGUISHER;
                 case FIRST_AID_KIT -> ValidityGroup.FIRST_AID;
             } : null;
-            case SERVICE, REPAIR, TIRES, OTHER -> null;
+            case SERVICE, REPAIR, ACCIDENT, TIRES, OTHER -> null;
         });
     }
 

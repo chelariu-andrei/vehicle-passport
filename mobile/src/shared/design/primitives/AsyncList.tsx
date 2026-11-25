@@ -20,11 +20,13 @@ type Props<T> = {
   keyExtractor: (item: T) => string;
   renderItem: ListRenderItem<T>;
   empty: ReactElement;
+  /** Scrolls with the rows and stays above an empty state. */
+  header?: ReactElement;
 };
 
 const gap = tokens.space['space-3'];
 
-export function AsyncList<T>({ query, data, keyExtractor, renderItem, empty }: Props<T>) {
+export function AsyncList<T>({ query, data, keyExtractor, renderItem, empty, header }: Props<T>) {
   const { colors } = useTheme();
 
   if (query.isPending) {
@@ -44,8 +46,9 @@ export function AsyncList<T>({ query, data, keyExtractor, renderItem, empty }: P
       data={data}
       keyExtractor={keyExtractor}
       renderItem={renderItem}
+      ListHeaderComponent={header}
       ListEmptyComponent={empty}
-      contentContainerStyle={{ gap }}
+      contentContainerStyle={{ gap, paddingBottom: tokens.space['space-6'] }}
       refreshControl={
         <RefreshControl
           refreshing={query.isRefetching ?? false}

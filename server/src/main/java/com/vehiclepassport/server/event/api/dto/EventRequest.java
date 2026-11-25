@@ -16,7 +16,7 @@ import java.util.List;
  * is the domain's rule table; a breach answers validation-failed as well. Null components / customFields mean none.
  */
 public record EventRequest(
-        @NotNull @Pattern(regexp = "SERVICE|REPAIR|TIRES|ITP|ROVINIETA|INSURANCE|SAFETY_EQUIPMENT|OTHER") String type,
+        @NotNull @Pattern(regexp = "SERVICE|REPAIR|TIRES|ITP|ROVINIETA|INSURANCE|SAFETY_EQUIPMENT|OTHER|ACCIDENT") String type,
         @NotNull LocalDate date,
         @Min(0) Integer odometerKm,
         @NotNull @DecimalMin("0") @Digits(integer = 10, fraction = 2) BigDecimal costAmount,

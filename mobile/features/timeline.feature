@@ -2,7 +2,7 @@ Feature: Timeline
   Scenario: Newest first across pages
     Given the API returns events oldest first over 3 pages
     When I open the vehicle
-    Then all events are shown newest first
+    Then every page is read and the car shows the newest reading
     And every page was requested with order "desc"
 
   Scenario: The latest kilometres skip entries without kilometres
@@ -12,13 +12,8 @@ Feature: Timeline
 
   Scenario: Only the current policy shows a marker
     Given two insurance entries, the older superseded by the newer
-    When I open the vehicle
+    When I open the History tab
     Then exactly one validity marker is shown
-
-  Scenario: The compact history opens the full timeline
-    Given a car with history
-    When I tap "Open full timeline"
-    Then I am on the route "/vehicles/V/timeline"
 
   Scenario: Documented entries only allow notes
     Given a DOCUMENTED event
@@ -42,7 +37,7 @@ Feature: Timeline
 
   Scenario: Deleting explains what stays
     When I choose Delete on an event
-    Then I am told existing passports keep this entry
+    Then I am told existing passports keep this record
 
   Scenario: A private invoice
     Given an event with a document

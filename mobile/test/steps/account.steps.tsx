@@ -18,7 +18,7 @@ setJestCucumberConfiguration({ errors: true });
 const feature = loadFeature('../../features/account.feature', { loadRelativePath: true });
 
 /* These scenarios are about Account: inert neighbours keep the Garage's and Scans' requests out. */
-const inertTabs = { '(tabs)/index': () => null, '(tabs)/scans': () => null, '(tabs)/passports': () => null };
+const inertTabs = { '(tabs)/index': () => null, '(tabs)/scans': () => null, '(tabs)/passports': () => null, '(tabs)/history': () => null };
 const owner = { id: 'owner', email: 'owner@example.com' };
 
 defineFeature(feature, (test) => {
@@ -87,7 +87,7 @@ defineFeature(feature, (test) => {
     when('I open Account', async () => {
       await open('/account');
     });
-    then(/^I see "(.*)", my email and the counts 1 car, 0 entries and 1 passport$/, async (name: string) => {
+    then(/^I see "(.*)", my email and the counts 1 car, 0 records and 1 passport$/, async (name: string) => {
       expect(await screen.findByText(name)).toBeTruthy();
       expect(screen.getByText('owner@example.com')).toBeTruthy();
       expect(screen.getByText(en.account.stats.vehicles(1))).toBeTruthy();

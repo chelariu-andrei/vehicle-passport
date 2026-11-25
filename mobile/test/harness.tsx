@@ -24,10 +24,10 @@ export interface OpenAppOptions {
 
 const inert = () => null;
 
-/** The Car, Scans and Passports tabs all mount and all carry the active car's name. Only the tab the URL is about stays real, so a screen's text and buttons are not found twice; a test passes its own `routes` to override. */
+/** The Car, History and Passports tabs all mount and all carry the active car's name. Only the tab the URL is about stays real, so a screen's text and buttons are not found twice; a test passes its own `routes` to override. */
 function neighbourTabs(url: string): Routes {
-  const owner = url.startsWith('/scans') ? '(tabs)/scans' : url.startsWith('/passports') ? '(tabs)/passports' : '(tabs)/index';
-  return Object.fromEntries(['(tabs)/index', '(tabs)/scans', '(tabs)/passports'].filter((r) => r !== owner).map((r) => [r, inert]));
+  const owner = url.startsWith('/history') ? '(tabs)/history' : url.startsWith('/passports') ? '(tabs)/passports' : '(tabs)/index';
+  return Object.fromEntries(['(tabs)/index', '(tabs)/history', '(tabs)/passports'].filter((r) => r !== owner).map((r) => [r, inert]));
 }
 
 export async function openApp(url: string, opts: OpenAppOptions = {}): Promise<FakeApi> {

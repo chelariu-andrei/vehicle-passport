@@ -12,7 +12,7 @@ import { openApp, reopenApp } from '../harness';
 setJestCucumberConfiguration({ errors: true });
 const feature = loadFeature('../../features/settings.feature', { loadRelativePath: true });
 
-const inertTabs = { '(tabs)/index': () => null, '(tabs)/scans': () => null, '(tabs)/passports': () => null };
+const inertTabs = { '(tabs)/index': () => null, '(tabs)/scans': () => null, '(tabs)/passports': () => null, '(tabs)/history': () => null };
 const owner = { id: 'owner', email: 'owner@example.com' };
 
 afterEach(() => {
@@ -32,10 +32,10 @@ defineFeature(feature, (test) => {
     });
   };
   const reminder = (days: 30 | 7 | 1) => screen.findByRole('checkbox', { name: en.settings.notifications.reminder[days] });
-  const scansSwitch = () => screen.findByRole('switch', { name: en.settings.notifications.activityScans });
+  const passportViewsSwitch = () => screen.findByRole('switch', { name: en.settings.notifications.activityPassportViews });
   const openNotifications = async () => {
     await open('/account/notifications');
-    await scansSwitch();
+    await passportViewsSwitch();
   };
 
   test('Switching to Română re-renders the Account tab at once', ({ given, when, then }) => {
@@ -57,18 +57,18 @@ defineFeature(feature, (test) => {
   });
 
   test('Toggling a notification persists', ({ when, and, then }) => {
-    when('I switch off activity from scans on the Notifications screen', async () => {
+    when('I switch off activity from passport views on the Notifications screen', async () => {
       await openNotifications();
-      await fireEvent(await scansSwitch(), 'valueChange', false);
-      await waitFor(() => expect(fake.state.account.settings.notifications.activityScans).toBe(false));
+      await fireEvent(await passportViewsSwitch(), 'valueChange', false);
+      await waitFor(() => expect(fake.state.account.settings.notifications.activityPassportViews).toBe(false));
     });
     and('I open the Notifications screen again after a reload', async () => {
       await cleanup();
       await reopenApp('/account/notifications');
     });
-    then('activity from scans is off', async () => {
-      await scansSwitch();
-      await waitFor(() => expect(screen.getByRole('switch', { name: en.settings.notifications.activityScans })).toHaveProp('value', false));
+    then('activity from passport views is off', async () => {
+      await passportViewsSwitch();
+      await waitFor(() => expect(screen.getByRole('switch', { name: en.settings.notifications.activityPassportViews })).toHaveProp('value', false));
     });
   });
 
@@ -128,13 +128,13 @@ defineFeature(feature, (test) => {
       await openNotifications();
       fake.failNext('updateSettings', 500, null);
     });
-    when('I switch off activity from scans on the Notifications screen', async () => {
-      await fireEvent(await scansSwitch(), 'valueChange', false);
+    when('I switch off activity from passport views on the Notifications screen', async () => {
+      await fireEvent(await passportViewsSwitch(), 'valueChange', false);
     });
-    then('activity from scans is on again and I see the save failed message', async () => {
+    then('activity from passport views is on again and I see the save failed message', async () => {
       expect(await screen.findByText(en.settings.saveFailed)).toBeTruthy();
-      await waitFor(() => expect(screen.getByRole('switch', { name: en.settings.notifications.activityScans })).toHaveProp('value', true));
-      expect(fake.state.account.settings.notifications.activityScans).toBe(true);
+      await waitFor(() => expect(screen.getByRole('switch', { name: en.settings.notifications.activityPassportViews })).toHaveProp('value', true));
+      expect(fake.state.account.settings.notifications.activityPassportViews).toBe(true);
     });
   });
 

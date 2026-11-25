@@ -9,6 +9,8 @@ import { SettingsPage } from './SettingsPage';
 
 type Notifications = Settings['notifications'];
 const DAYS = [30, 7, 1] as const;
+/** Scanning is paused (spec 4.1): no row promises scan results. The setting and its API field stay. */
+const SCANNING_PAUSED = true;
 
 function Chip({ label, on, disabled, onPress }: { label: string; on: boolean; disabled: boolean; onPress: () => void }) {
   const { colors } = useTheme();
@@ -84,7 +86,7 @@ function Form({ settings, permissionNote }: { settings: Settings; permissionNote
       </View>
       <View style={{ gap: tokens.space['space-2'] }}>
         <Heading text={s.activityGroup} />
-        <Switch label={s.activityScans} value={n.activityScans} onValueChange={(value) => set({ activityScans: value })} />
+        {SCANNING_PAUSED ? null : <Switch label={s.activityScans} value={n.activityScans} onValueChange={(value) => set({ activityScans: value })} />}
         <Switch
           label={s.activityPassportViews}
           value={n.activityPassportViews}

@@ -105,6 +105,7 @@ function buildStats(state: FakeState, vin: string, period: string): FuelStatsRes
       fuelType,
       unit: list[0].unit,
       avgConsumption: values.length ? round(values.reduce((a, b) => a + b, 0) / values.length, 2) : null,
+      previousAvgConsumption: null,
       lastConsumption: values.length ? values[values.length - 1] : null,
       avgUnitPrice: round(list.reduce((a, e) => a + e.total, 0) / list.reduce((a, e) => a + e.quantity, 0), 4),
       segmentCount: values.length,

@@ -77,3 +77,8 @@ Feature: Buyer web page
   Scenario: The validity rules at their edges
     Given policies ending 31 days, 30 days, 0 days from today and yesterday, plus two RCA with the same start
     Then the statuses are VALID, EXPIRING, EXPIRING and EXPIRED, and the later of the tied RCA wins
+
+  Scenario: A passport with an accident record shows it as Accident
+    Given a passport with an ACCIDENT event
+    Then I see "Accident"
+    And the page does not contain "ACCIDENT"
