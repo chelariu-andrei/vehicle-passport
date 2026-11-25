@@ -228,4 +228,38 @@ class ConfigServiceTest {
         }
         assertThat(errors(service.load(root))).contains(".quality.yml: path escapes repository");
     }
+
+    @Test
+    void dotDotAfterSegment_invalid() throws IOException {
+        write("config/b.xml", "<module name=\"A\"/>");
+        Files.createDirectories(root.resolve("a"));
+        checkstyleRef("a/../config/b.xml");
+        assertThat(errors(service.load(root)))
+            .contains("checkstyle.config: path escapes repository: a/../config/b.xml");
+    }
+
+    @Test
+    void moduleDotDotAfterSegment_invalid() throws IOException {
+        write("server/pom.xml", "<project/>");
+        write("a/keep.txt", "x");
+        write(".quality.yml", """
+            quality:
+              java:
+                modules: ['a/../server']
+            """);
+        assertThat(errors(service.load(root))).contains("quality.java.modules: path escapes repository: a/../server");
+    }
+
+    @Test
+    void symlinkedDirThenDotDot_invalid() throws IOException {
+        write("config/b.xml", "<module name=\"A\"/>");
+        Files.writeString(outside.resolve("b.xml"), "<module name=\"X\"/>");
+        checkstyleRef("a/../b.xml");
+        try {
+            Files.createSymbolicLink(root.resolve("a"), outside);
+        } catch (IOException | UnsupportedOperationException | SecurityException e) {
+            Assumptions.abort("cannot create symlinks here: " + e);
+        }
+        assertThat(errors(service.load(root))).contains("checkstyle.config: path escapes repository: a/../b.xml");
+    }
 }

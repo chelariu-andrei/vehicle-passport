@@ -48,10 +48,11 @@ public class ConfigService implements LoadConfigUseCase {
         String raw = "";
         ParsedConfig p = ParsedConfig.empty();
         if (Files.exists(file)) {
-            if (confine(realRoot, CONFIG_FILE) == null) {
+            Path realFile = confine(realRoot, CONFIG_FILE);
+            if (realFile == null) {
                 return new ConfigResult.Invalid(List.of(CONFIG_FILE + ": path escapes repository"));
             }
-            raw = read(file);
+            raw = read(realFile);
             ParseOutcome out = parser.parse(raw);
             if (!out.errors().isEmpty()) {
                 return new ConfigResult.Invalid(out.errors());
@@ -65,9 +66,10 @@ public class ConfigService implements LoadConfigUseCase {
             modules = detectModules(root, errors);
         }
         for (String m : modules) {
-            if (confine(realRoot, m) == null || confine(realRoot, pomOf(m)) == null) {
+            Path pom = confine(realRoot, m) == null ? null : confine(realRoot, pomOf(m));
+            if (pom == null) {
                 errors.add("quality.java.modules: path escapes repository: " + m);
-            } else if (!Files.isRegularFile(root.resolve(pomOf(m)))) {
+            } else if (!Files.isRegularFile(pom)) {
                 errors.add("quality.java.modules: no pom.xml in module: " + m);
             }
         }
@@ -82,7 +84,7 @@ public class ConfigService implements LoadConfigUseCase {
             return new ConfigResult.Invalid(errors);
         }
 
-        int java = p.javaVersion() != null ? p.javaVersion() : detectJava(root, modules);
+        int java = p.javaVersion() != null ? p.javaVersion() : detectJava(realRoot, modules);
         StringBuilder hashInput = new StringBuilder(raw);
         for (Path r : referenced) {
             hashInput.append('\0').append(read(r));
@@ -114,9 +116,8 @@ public class ConfigService implements LoadConfigUseCase {
             errors.add(key + ": path escapes repository: " + tool.ref());
             return;
         }
-        Path p = root.resolve(tool.ref());
-        if (Files.isRegularFile(p)) {
-            referenced.add(p);
+        if (Files.isRegularFile(real)) {
+            referenced.add(real);
         } else {
             errors.add(key + ": file not found: " + tool.ref());
         }
@@ -135,6 +136,11 @@ public class ConfigService implements LoadConfigUseCase {
             Path rel = Path.of(ref);
             if (rel.isAbsolute() || rel.getRoot() != null || ref.startsWith("/") || ref.startsWith("\\")) {
                 return null;
+            }
+            for (String segment : ref.split("[/\\\\]")) {
+                if ("..".equals(segment)) {
+                    return null;
+                }
             }
             Path candidate = realRoot.resolve(rel).normalize();
             if (!candidate.startsWith(realRoot)) {
@@ -181,9 +187,9 @@ public class ConfigService implements LoadConfigUseCase {
         return List.of();
     }
 
-    private static int detectJava(Path root, List<String> modules) {
+    private static int detectJava(Path realRoot, List<String> modules) {
         for (String m : modules) {
-            Matcher matcher = RELEASE.matcher(read(root.resolve(m).resolve("pom.xml")));
+            Matcher matcher = RELEASE.matcher(read(confine(realRoot, pomOf(m))));
             if (matcher.find()) {
                 return Integer.parseInt(matcher.group(1));
             }
