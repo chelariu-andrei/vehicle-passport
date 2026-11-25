@@ -6,15 +6,16 @@ import { Image, Pressable, View } from 'react-native';
 import { useActiveCar } from '@/features/vehicle';
 import { useErrorMessage } from '@/shared/api';
 import { ActionBar, AppBar, Button, EmptyState, ErrorState, Screen, Skeleton, Text, tokens } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
 import { MAX_PHOTOS } from '@/shared/media';
 import { useBack } from '@/shared/navigation/useBack';
+import { useStrings } from '@/shared/i18n';
 
 import { PhotoProblem, useUploadScans } from '../api/uploadScans';
 
 type Photo = { uri: string; width: number; height: number };
 
 function PhotoCapture({ vin }: { vin: string }) {
+  const s = useStrings();
   const errorMessage = useErrorMessage();
   const router = useRouter();
   const back = useBack('/scans');
@@ -26,14 +27,14 @@ function PhotoCapture({ vin }: { vin: string }) {
   const add = (picked: Photo[]) => {
     const room = MAX_PHOTOS - photos.length;
     setPhotos([...photos, ...picked.slice(0, room)]);
-    setNotice(picked.length > room ? en.scans.limit : null);
+    setNotice(picked.length > room ? s.scans.limit : null);
   };
 
   const takePhoto = async () => {
     upload.reset();
-    if (full) return setNotice(en.scans.limit);
+    if (full) return setNotice(s.scans.limit);
     const permission = await ImagePicker.requestCameraPermissionsAsync();
-    if (!permission.granted) return setNotice(en.scans.cameraDenied);
+    if (!permission.granted) return setNotice(s.scans.cameraDenied);
     setNotice(null);
     const result = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 1 });
     if (!result.canceled) add(result.assets);
@@ -41,7 +42,7 @@ function PhotoCapture({ vin }: { vin: string }) {
 
   const choosePhotos = async () => {
     upload.reset();
-    if (full) return setNotice(en.scans.limit);
+    if (full) return setNotice(s.scans.limit);
     setNotice(null);
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
@@ -67,7 +68,7 @@ function PhotoCapture({ vin }: { vin: string }) {
 
   const problem = upload.error
     ? upload.error instanceof PhotoProblem
-      ? en.scans.badPhoto(upload.error.index + 1)
+      ? s.scans.badPhoto(upload.error.index + 1)
       : errorMessage(upload.error)
     : null;
   const message = notice ?? problem;
@@ -78,17 +79,17 @@ function PhotoCapture({ vin }: { vin: string }) {
       header={<AppBar onBack={back} />}
       footer={
         photos.length > 0 ? (
-          <ActionBar primary={{ title: en.scans.upload(photos.length), loading: upload.isPending, onPress: send }} />
+          <ActionBar primary={{ title: s.scans.upload(photos.length), loading: upload.isPending, onPress: send }} />
         ) : undefined
       }
     >
       <Text variant="title-lg" accessibilityRole="header">
-        {en.scans.onePhoto}
+        {s.scans.onePhoto}
       </Text>
-      <Text color="ink-muted">{en.scans.onePhotoBody}</Text>
+      <Text color="ink-muted">{s.scans.onePhotoBody}</Text>
       <View style={{ gap: tokens.space['space-2'] }}>
-        <Button title={en.scans.takePhoto} onPress={() => void takePhoto()} />
-        <Button kind="secondary" title={en.scans.choosePhotos} onPress={() => void choosePhotos()} />
+        <Button title={s.scans.takePhoto} onPress={() => void takePhoto()} />
+        <Button kind="secondary" title={s.scans.choosePhotos} onPress={() => void choosePhotos()} />
       </View>
       {message ? (
         <Text color="danger" accessibilityRole="alert" accessibilityLiveRegion="polite">
@@ -102,13 +103,13 @@ function PhotoCapture({ vin }: { vin: string }) {
               <Image source={{ uri: photo.uri }} style={{ width: 88, height: 112, borderRadius: tokens.radius['radius-md'] }} />
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={en.scans.removePhoto(index + 1)}
+                accessibilityLabel={s.scans.removePhoto(index + 1)}
                 disabled={upload.isPending}
                 onPress={() => setPhotos(photos.filter((_, i) => i !== index))}
                 style={{ position: 'absolute', top: 0, right: 0, width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
               >
                 <Text variant="title" color="on-brand" style={{ textShadowColor: '#000', textShadowRadius: 3 }}>
-                  {en.scans.removeMark}
+                  {s.scans.removeMark}
                 </Text>
               </Pressable>
             </View>
@@ -121,6 +122,7 @@ function PhotoCapture({ vin }: { vin: string }) {
 
 /** Capture for one car: the one given, else the active car. With no car it explains that one is needed (P19). */
 export function CaptureScreen({ vin }: { vin?: string }) {
+  const s = useStrings();
   const router = useRouter();
   const back = useBack('/scans');
   const active = useActiveCar();
@@ -135,9 +137,9 @@ export function CaptureScreen({ vin }: { vin?: string }) {
         <Skeleton height={96} />
       ) : (
         <EmptyState
-          title={en.scans.needCarTitle}
-          body={en.scans.needCarBody}
-          action={{ title: en.garage.addVehicle, onPress: () => router.replace('/onboarding') }}
+          title={s.scans.needCarTitle}
+          body={s.scans.needCarBody}
+          action={{ title: s.garage.addVehicle, onPress: () => router.replace('/onboarding') }}
         />
       )}
     </Screen>

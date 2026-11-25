@@ -1,4 +1,6 @@
 import type { VehicleResponse } from '@/features/vehicle';
+import type { Locale } from '@/shared/i18n';
+import { formatDate as formatLocaleDate } from '@/shared/i18n/format';
 import type { components } from '@/shared/api/generated/schema';
 
 export type PassportResponse = components['schemas']['PassportResponse'];
@@ -23,5 +25,4 @@ export function truncateHash(hex: string): string {
   return upper.length <= 9 ? upper : `${upper.slice(0, 4)}…${upper.slice(-4)}`;
 }
 
-export const formatDate = (iso: string): string =>
-  new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+export const formatDate = (iso: string, locale: Locale): string => formatLocaleDate(locale, new Date(iso), { day: 'numeric', month: 'short', year: 'numeric' });

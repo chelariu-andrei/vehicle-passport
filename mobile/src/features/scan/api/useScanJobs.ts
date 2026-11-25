@@ -6,7 +6,7 @@ import { useEffect, useRef } from 'react';
 import { api, useErrorMessage, isApiError, qk, unwrap } from '@/shared/api';
 import { useSession } from '@/shared/auth/session';
 import { toast } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
+import { useStrings } from '@/shared/i18n';
 
 import { inboxRow } from '../model/inboxRow';
 import type { InboxAction, ScanStatus } from '../model/inboxRow';
@@ -36,6 +36,7 @@ function fileExists(uri: string): boolean {
 
 /** The jobs this phone submitted, each kept up to date by polling while the screen is focused (integration 3.4). */
 export function useScanJobs() {
+  const s = useStrings();
   const errorMessage = useErrorMessage();
   const { userId } = useSession();
   const queryClient = useQueryClient();
@@ -72,10 +73,10 @@ export function useScanJobs() {
       const status = polls[i].data?.status;
       const orphaned = isApiError(polls[i].error, 'scan-not-found');
       if (handled.current.has(job.jobId)) return;
-      if (!orphaned && !(status && inboxRow(status).remove)) return;
+      if (!orphaned && !(status && inboxRow(status, s).remove)) return;
       handled.current.add(job.jobId);
       if (status === 'CONFIRMED') {
-        toast(en.scans.addedToHistory);
+        toast(s.scans.addedToHistory);
         void queryClient.invalidateQueries({ queryKey: qk.timeline(job.vin) });
       }
       void forget(job.jobId);
@@ -96,7 +97,7 @@ export function useScanJobs() {
 
   const rows: InboxRowModel[] = entries.flatMap(({ job, canRetry }, i) => {
     const status = polls[i].data?.status ?? 'PENDING';
-    const row = inboxRow(status);
+    const row = inboxRow(status, s);
     if (row.remove) return [];
     return [
       { id: job.jobId, vin: job.vin, submittedAt: job.submittedAt, localUri: job.localUri, status, label: row.label, action: row.action, canRetry },

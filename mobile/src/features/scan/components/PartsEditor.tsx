@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 
 import { Button, Icon, Text, tokens } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
+import { useStrings } from '@/shared/i18n';
 
 import { ScanFieldRow } from './ScanFieldRow';
 
@@ -18,7 +18,8 @@ type Props = {
 
 /** The invoice's parts, each row editable. A row can be removed and a new one added. */
 export function PartsEditor({ parts, flagged, onChange, problem }: Props) {
-  const r = en.scans.review;
+  const s = useStrings();
+  const r = s.scans.review;
   const edit = (index: number, key: PartKey, value: string) =>
     onChange(parts.map((part, i) => (i === index ? { ...part, [key]: value } : part)));
   return (

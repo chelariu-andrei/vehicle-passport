@@ -11,8 +11,8 @@ import type { z } from 'zod';
 import { EVENT_TYPE_CONFIG, ItpDetailsFields } from '@/features/event';
 import { useErrorMessage, isApiError, qk } from '@/shared/api';
 import { ActionBar, AppBar, Button, ConfirmSheet, ErrorState, Icon, Screen, Skeleton, Text, tokens, useTheme } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
 import { useBack } from '@/shared/navigation/useBack';
+import { useStrings, type Strings } from '@/shared/i18n';
 
 import { fetchScan, useLocalScan, useScan } from '../api/useScan';
 import { useConfirmScan } from '../api/useConfirmScan';
@@ -32,7 +32,6 @@ type FormInput = z.input<typeof reviewFormSchema>;
 type Scan = NonNullable<ReturnType<typeof useScan>['data']>;
 type Highlighted = 'date' | 'odometerKm' | 'total';
 
-const r = en.scans.review;
 
 /** What the server refuses at confirm, and the boxes to highlight (integration 3.4.3). */
 const REFUSED: Record<string, Highlighted[]> = {
@@ -40,7 +39,7 @@ const REFUSED: Record<string, Highlighted[]> = {
   'invalid-event': ['date', 'odometerKm', 'total'],
 };
 
-const rhfMessage = (error: FieldError | undefined): string | undefined =>
+const rhfMessage = (error: FieldError | undefined, r: Strings['scans']['review']): string | undefined =>
   error === undefined ? undefined : error.type === 'required' ? r.required : r.invalid;
 
 function fileKept(uri: string): boolean {
@@ -52,6 +51,8 @@ function fileKept(uri: string): boolean {
 }
 
 function TypePicker({ value, onChange }: { value: EventType; onChange(type: EventType): void }) {
+  const str = useStrings();
+  const r = str.scans.review;
   const { colors } = useTheme();
   return (
     <View style={{ gap: tokens.space['space-1'] }} accessibilityRole="radiogroup" accessibilityLabel={r.type}>
@@ -63,7 +64,7 @@ function TypePicker({ value, onChange }: { value: EventType; onChange(type: Even
             <Pressable
               key={type}
               accessibilityRole="radio"
-              accessibilityLabel={en.event.type[type]}
+              accessibilityLabel={str.event.type[type]}
               accessibilityState={{ selected }}
               onPress={() => onChange(type)}
               style={{
@@ -81,7 +82,7 @@ function TypePicker({ value, onChange }: { value: EventType; onChange(type: Even
               }}
             >
               {selected ? <Icon name="check" size={16} color="brand" /> : null}
-              <Text variant="label">{en.event.type[type]}</Text>
+              <Text variant="label">{str.event.type[type]}</Text>
             </Pressable>
           );
         })}
@@ -92,6 +93,8 @@ function TypePicker({ value, onChange }: { value: EventType; onChange(type: Even
 
 /** The local invoice photo, one tap away. If the file is gone the toggle is not offered and the form works without it. */
 function PhotoPreview({ uri }: { uri: string }) {
+  const str = useStrings();
+  const r = str.scans.review;
   const [open, setOpen] = useState(false);
   if (!fileKept(uri)) return null;
   return (
@@ -100,7 +103,7 @@ function PhotoPreview({ uri }: { uri: string }) {
       {open ? (
         <Image
           source={{ uri }}
-          accessibilityLabel={en.scans.photoLabel}
+          accessibilityLabel={str.scans.photoLabel}
           resizeMode="contain"
           style={{ width: '100%', aspectRatio: 3 / 4, borderRadius: tokens.radius['radius-md'] }}
         />
@@ -112,6 +115,8 @@ function PhotoPreview({ uri }: { uri: string }) {
 type FormProps = { jobId: string; scan: Scan; local: LocalScanJob | undefined; batchmates: LocalScanJob[] };
 
 function Form({ jobId, scan, local, batchmates }: FormProps) {
+  const str = useStrings();
+  const r = str.scans.review;
   const errorMessage = useErrorMessage();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -144,10 +149,10 @@ function Form({ jobId, scan, local, batchmates }: FormProps) {
   const flagged = (name: Highlighted | 'serviceName' | 'labor') => read[name].flagged;
   const warningOf = (name: WarnedField) => {
     const warning = warnings.find((w) => warningField(w) === name);
-    return warning ? warningText(warning) : undefined;
+    return warning ? warningText(warning, str) : undefined;
   };
   const problem = (name: Highlighted, error: FieldError | undefined) =>
-    rhfMessage(error) ?? (refused.includes(name) ? refusedMessage : undefined);
+    rhfMessage(error, r) ?? (refused.includes(name) ? refusedMessage : undefined);
 
   const close = useBack('/scans');
   /** In a batch the next invoice still waiting for review opens; otherwise back to the inbox. */
@@ -305,7 +310,7 @@ function Form({ jobId, scan, local, batchmates }: FormProps) {
             onBlur={field.onBlur}
             keyboardType="decimal-pad"
             flagged={flagged('labor')}
-            error={rhfMessage(errors.labor)}
+            error={rhfMessage(errors.labor, r)}
           />
         )}
       />
@@ -320,7 +325,7 @@ function Form({ jobId, scan, local, batchmates }: FormProps) {
               edited();
               field.onChange(parts);
             }}
-            problem={(index, key) => rhfMessage(errors.parts?.[index]?.[key])}
+            problem={(index, key) => rhfMessage(errors.parts?.[index]?.[key], r)}
           />
         )}
       />
@@ -354,7 +359,7 @@ function Form({ jobId, scan, local, batchmates }: FormProps) {
                 placeholder="2027-01-31"
                 autoCorrect={false}
                 maxLength={10}
-                error={rhfMessage(errors.validUntil)}
+                error={rhfMessage(errors.validUntil, r)}
               />
             )}
           />
@@ -388,7 +393,7 @@ function Form({ jobId, scan, local, batchmates }: FormProps) {
             autoCapitalize="characters"
             autoCorrect={false}
             maxLength={3}
-            error={rhfMessage(errors.currency)}
+            error={rhfMessage(errors.currency, r)}
           />
         )}
       />
@@ -406,7 +411,7 @@ function Form({ jobId, scan, local, batchmates }: FormProps) {
             onBlur={field.onBlur}
             multiline
             maxLength={2000}
-            error={rhfMessage(errors.notes)}
+            error={rhfMessage(errors.notes, r)}
           />
         )}
       />
@@ -441,13 +446,15 @@ function Form({ jobId, scan, local, batchmates }: FormProps) {
 
 /** A job that is not waiting for review (any more): its current status, and the way back. */
 function StatusPanel({ status }: { status: Scan['status'] }) {
+  const str = useStrings();
+  const r = str.scans.review;
   const back = useBack('/scans');
   return (
     <Screen header={<AppBar onBack={back} />}>
       <Text variant="display-xl" accessibilityRole="header">
         {r.title}
       </Text>
-      <Text accessibilityRole="alert">{inboxRow(status).label}</Text>
+      <Text accessibilityRole="alert">{inboxRow(status, str).label}</Text>
     </Screen>
   );
 }

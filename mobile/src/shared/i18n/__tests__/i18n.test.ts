@@ -99,3 +99,12 @@ describe('Romanian fuel counts', () => {
     expect([1, 2, 19, 20].map(ro.fuelLog!.stats!.gradeTanks!)).toEqual(['1 rezervor', '2 rezervoare', '19 rezervoare', '20 de rezervoare']);
   });
 });
+
+describe('Romanian passport and scan texts', () => {
+  it('keeps the expiry choices as whole phrases', () => {
+    expect(ro.passport!.expiry![30]).toBe('În 30 de zile');
+    expect(ro.scans!.upload!(1)).toBe('Încarcă fotografia');
+    expect(ro.scans!.upload!(3)).toBe('Încarcă 3 fotografii');
+    expect(ro.scans!.upload!(20)).toBe('Încarcă 20 de fotografii');
+  });
+});

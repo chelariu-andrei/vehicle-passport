@@ -1,3 +1,4 @@
+import { langFor } from '@/shared/i18n';
 import { reviewFormSchema, toConfirmRequest, toForm } from './confirmRequest';
 import { parseFields } from './parseFields';
 import type { ReviewDraft } from './parseFields';
@@ -104,12 +105,12 @@ describe('reviewFormSchema', () => {
 
 describe('warningText', () => {
   it('uses the catalog for known codes', () => {
-    expect(warningText({ code: 'TOTAL_MISMATCH', message: 'server words' })).not.toBe('server words');
-    expect(warningText({ code: 'ODOMETER_INCONSISTENT', message: 'x' })).not.toBe('x');
-    expect(warningText({ code: 'DATE_IN_FUTURE', message: 'x' })).not.toBe('x');
+    expect(warningText({ code: 'TOTAL_MISMATCH', message: 'server words' }, langFor('en').strings)).not.toBe('server words');
+    expect(warningText({ code: 'ODOMETER_INCONSISTENT', message: 'x' }, langFor('en').strings)).not.toBe('x');
+    expect(warningText({ code: 'DATE_IN_FUTURE', message: 'x' }, langFor('en').strings)).not.toBe('x');
   });
 
   it('shows the server message for an unknown code', () => {
-    expect(warningText({ code: 'SOMETHING_NEW', message: 'From the server' })).toBe('From the server');
+    expect(warningText({ code: 'SOMETHING_NEW', message: 'From the server' }, langFor('en').strings)).toBe('From the server');
   });
 });

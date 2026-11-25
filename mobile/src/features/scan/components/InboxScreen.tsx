@@ -3,12 +3,13 @@ import { View } from 'react-native';
 
 import { CarSwitcher, useActiveCar, useVehicles } from '@/features/vehicle';
 import { AsyncList, Button, EmptyState, Screen, tokens } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
+import { useStrings } from '@/shared/i18n';
 
 import { useScanJobs } from '../api/useScanJobs';
 import { InboxRow } from './InboxRow';
 
 export function InboxScreen() {
+  const s = useStrings();
   const router = useRouter();
   const vehicles = useVehicles();
   const active = useActiveCar();
@@ -25,11 +26,11 @@ export function InboxScreen() {
     <Screen
       header={
         <View style={{ minHeight: 56, justifyContent: 'center', paddingHorizontal: tokens.space['space-4'] }}>
-          <CarSwitcher fallbackTitle={en.scans.title} />
+          <CarSwitcher fallbackTitle={s.scans.title} />
         </View>
       }
     >
-      {rows.length > 0 ? <Button title={en.scans.scanInvoice} onPress={startScan} /> : null}
+      {rows.length > 0 ? <Button title={s.scans.scanInvoice} onPress={startScan} /> : null}
       <AsyncList
         query={{
           isPending: query.isPending || active.status === 'loading',
@@ -56,9 +57,9 @@ export function InboxScreen() {
         empty={
           <EmptyState
             icon="scan"
-            title={en.scans.emptyTitle}
-            body={en.scans.emptyBody}
-            action={{ title: en.scans.scanInvoice, onPress: startScan }}
+            title={s.scans.emptyTitle}
+            body={s.scans.emptyBody}
+            action={{ title: s.scans.scanInvoice, onPress: startScan }}
           />
         }
       />

@@ -1,7 +1,7 @@
 import { Image, Pressable, View } from 'react-native';
 
 import { Button, Card, Text, tokens } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
+import { useStrings } from '@/shared/i18n';
 
 import type { InboxRowModel } from '../api/useScanJobs';
 
@@ -19,29 +19,30 @@ const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { dateStyle:
 
 /** One submitted invoice: its photo, car, status and the one action that status allows. */
 export function InboxRow({ row, vehicleName, busy, onReview, onRetry, onEnterByHand, onDismiss }: Props) {
+  const s = useStrings();
   const body = (
     <Card style={{ gap: tokens.space['space-3'] }}>
       <View style={{ flexDirection: 'row', gap: tokens.space['space-3'] }}>
         <Image
           source={{ uri: row.localUri }}
-          accessibilityLabel={en.scans.photoLabel}
+          accessibilityLabel={s.scans.photoLabel}
           style={{ width: 56, height: 72, borderRadius: tokens.radius['radius-md'] }}
         />
         <View style={{ flex: 1, gap: tokens.space['space-1'] }}>
           <Text variant="title">{row.label}</Text>
           <Text color="ink-muted">{vehicleName}</Text>
           <Text variant="caption" color="ink-muted">
-            {en.scans.submitted(when(row.submittedAt))}
+            {s.scans.submitted(when(row.submittedAt))}
           </Text>
         </View>
       </View>
       {row.action === 'failed' ? (
         <View style={{ gap: tokens.space['space-2'] }}>
-          {row.canRetry ? <Button title={en.scans.retry} loading={busy} onPress={onRetry} /> : null}
-          <Button kind="secondary" title={en.scans.enterByHand} onPress={onEnterByHand} />
+          {row.canRetry ? <Button title={s.scans.retry} loading={busy} onPress={onRetry} /> : null}
+          <Button kind="secondary" title={s.scans.enterByHand} onPress={onEnterByHand} />
         </View>
       ) : null}
-      {row.action === 'dismiss' ? <Button kind="secondary" title={en.scans.dismiss} onPress={onDismiss} /> : null}
+      {row.action === 'dismiss' ? <Button kind="secondary" title={s.scans.dismiss} onPress={onDismiss} /> : null}
     </Card>
   );
 
