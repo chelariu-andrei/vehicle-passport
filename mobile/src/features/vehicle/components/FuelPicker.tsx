@@ -1,16 +1,17 @@
 import { Pressable, View } from 'react-native';
 
 import { Icon, Text, tokens, useTheme } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
+import { useStrings } from '@/shared/i18n';
 
 import { FUEL_TYPES } from '../model/vehicleForm';
 import type { FuelType } from '../model/vehicleForm';
 
 export function FuelPicker({ value, onChange, error }: { value: FuelType | null; onChange(fuel: FuelType): void; error?: string }) {
+  const s = useStrings();
   const { colors } = useTheme();
   return (
-    <View style={{ gap: tokens.space['space-1'] }} accessibilityRole="radiogroup" accessibilityLabel={en.vehicleForm.fuel}>
-      <Text variant="label">{en.vehicleForm.fuel}</Text>
+    <View style={{ gap: tokens.space['space-1'] }} accessibilityRole="radiogroup" accessibilityLabel={s.vehicleForm.fuel}>
+      <Text variant="label">{s.vehicleForm.fuel}</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space['space-2'] }}>
         {FUEL_TYPES.map((fuel) => {
           const selected = fuel === value;
@@ -18,7 +19,7 @@ export function FuelPicker({ value, onChange, error }: { value: FuelType | null;
             <Pressable
               key={fuel}
               accessibilityRole="radio"
-              accessibilityLabel={en.fuel[fuel]}
+              accessibilityLabel={s.fuel[fuel]}
               accessibilityState={{ selected }}
               onPress={() => onChange(fuel)}
               style={{
@@ -36,7 +37,7 @@ export function FuelPicker({ value, onChange, error }: { value: FuelType | null;
               }}
             >
               {selected ? <Icon name="check" size={16} color="brand" /> : null}
-              <Text variant="label">{en.fuel[fuel]}</Text>
+              <Text variant="label">{s.fuel[fuel]}</Text>
             </Pressable>
           );
         })}

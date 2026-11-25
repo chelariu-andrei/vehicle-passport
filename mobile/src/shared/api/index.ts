@@ -4,6 +4,7 @@ export { authHeaders, saveAndShare } from './binary';
 export { api } from './client';
 export { forgetVehicle } from './forgetVehicle';
 export { errorMessage } from './errorMessage';
+export { useErrorMessage } from './useErrorMessage';
 export { registerOnlineStatus, useIsOnline } from './onlineStatus';
 export { createAppQueryClient } from './queryClient';
 export { qk } from './queryKeys';

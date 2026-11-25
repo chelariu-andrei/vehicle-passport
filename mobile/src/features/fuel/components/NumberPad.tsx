@@ -1,11 +1,10 @@
 import { Pressable, View } from 'react-native';
 
 import { Button, Icon, Text, tokens, useTheme } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
+import { useStrings } from '@/shared/i18n';
 
 import type { PadKey } from '../model/fuelForm';
 
-const f = en.fuelLog.form;
 const KEY_HEIGHT = 52;
 const KEY_HEIGHT_COMPACT = 44;
 const ROWS: PadKey[][] = [
@@ -20,6 +19,8 @@ const ROWS: PadKey[][] = [
  * next empty amount, or closes the pad. Keys are 52 pt, 44 pt on short windows; the primary stays 52 pt.
  */
 export function NumberPad({ onKey, onNext, nextLabel, compact }: { onKey(k: PadKey): void; onNext(): void; nextLabel: string; compact: boolean }) {
+  const str = useStrings();
+  const f = str.fuelLog.form;
   const { colors } = useTheme();
   const height = compact ? KEY_HEIGHT_COMPACT : KEY_HEIGHT;
   return (

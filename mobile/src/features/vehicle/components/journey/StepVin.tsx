@@ -3,7 +3,7 @@ import type { Control } from 'react-hook-form';
 import { View } from 'react-native';
 
 import { Field, Text, tokens } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
+import { useStrings } from '@/shared/i18n';
 
 import { cleanVin, makeFromVin } from '../../model/vin';
 import type { JourneyFormInput } from './form';
@@ -13,13 +13,14 @@ type Props = { control: Control<JourneyFormInput>; error?: string; onEdit: () =>
 
 /** Step 1: the VIN, cleaned as it is typed, with a count and the make it points to. */
 export function StepVin({ control, error, onEdit }: Props) {
+  const s = useStrings();
   return (
     <>
       <Text variant="display-xl" accessibilityRole="header">
-        {en.journey.vinTitle}
+        {s.journey.vinTitle}
       </Text>
       <Text variant="body-lg" color="ink-muted">
-        {en.journey.vinBody}
+        {s.journey.vinBody}
       </Text>
       <Controller
         control={control}
@@ -29,7 +30,7 @@ export function StepVin({ control, error, onEdit }: Props) {
           return (
             <View style={{ gap: tokens.space['space-2'] }}>
               <Field
-                label={en.vehicleForm.vin}
+                label={s.vehicleForm.vin}
                 value={field.value}
                 // Pasted text arrives whole, so it is cleaned here rather than cut by a length limit.
                 onChangeText={(text) => {
@@ -44,10 +45,10 @@ export function StepVin({ control, error, onEdit }: Props) {
               />
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: tokens.space['space-3'] }}>
                 <Text variant="caption" color="brand" style={{ flexShrink: 1 }}>
-                  {make ? en.journey.looksLike(make) : ''}
+                  {make ? s.journey.looksLike(make) : ''}
                 </Text>
                 <Text variant="vin-sm" color="ink-muted">
-                  {en.journey.count(field.value.length)}
+                  {s.journey.count(field.value.length)}
                 </Text>
               </View>
             </View>

@@ -28,7 +28,7 @@ afterEach(() => {
 describe('applyPlan', () => {
   it('cancels everything first, then schedules each reminder with its date, content and data', async () => {
     const { mod, calls } = fakeModule();
-    await applyPlan([reminder(5), reminder(6)], mod);
+    await applyPlan([reminder(5), reminder(6)], 'Document status', mod);
     expect(calls).toEqual(['cancel', 'schedule', 'schedule']);
     expect(mod.scheduleNotificationAsync).toHaveBeenNthCalledWith(1, {
       content: { title: 'Title 5', body: 'Body 5', data: { vin: 'V1', kind: 'RCA' } },
@@ -38,7 +38,7 @@ describe('applyPlan', () => {
 
   it('only cancels when the plan is empty', async () => {
     const { mod, calls } = fakeModule();
-    await applyPlan([], mod);
+    await applyPlan([], 'Document status', mod);
     expect(calls).toEqual(['cancel']);
   });
 
@@ -46,7 +46,7 @@ describe('applyPlan', () => {
     const { mod } = fakeModule();
     mod.scheduleNotificationAsync.mockRejectedValueOnce(new Error('nope'));
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
-    await applyPlan([reminder(5), reminder(6)], mod);
+    await applyPlan([reminder(5), reminder(6)], 'Document status', mod);
     expect(mod.scheduleNotificationAsync).toHaveBeenCalledTimes(2);
     warn.mockRestore();
   });
@@ -54,13 +54,13 @@ describe('applyPlan', () => {
   it('creates the deadlines channel on Android before scheduling', async () => {
     Platform.OS = 'android';
     const { mod } = fakeModule();
-    await applyPlan([reminder(5)], mod);
+    await applyPlan([reminder(5)], 'Document status', mod);
     expect(mod.setNotificationChannelAsync).toHaveBeenCalledWith('deadlines', expect.objectContaining({ name: expect.any(String) }));
   });
 
   it('does not touch channels on iOS', async () => {
     const { mod } = fakeModule();
-    await applyPlan([reminder(5)], mod);
+    await applyPlan([reminder(5)], 'Document status', mod);
     expect(mod.setNotificationChannelAsync).not.toHaveBeenCalled();
   });
 });

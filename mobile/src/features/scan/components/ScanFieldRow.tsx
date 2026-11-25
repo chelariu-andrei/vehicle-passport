@@ -2,7 +2,7 @@ import type { ComponentProps } from 'react';
 import { View } from 'react-native';
 
 import { Field, Icon, Text, tokens } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
+import { useStrings } from '@/shared/i18n';
 
 type Props = ComponentProps<typeof Field> & {
   /** Low confidence, or a value that could not be read. Said in words and with a glyph, never by colour alone. */
@@ -13,6 +13,7 @@ type Props = ComponentProps<typeof Field> & {
 
 /** One reviewable field: the input, a "Check" mark when the reading is doubtful, and the scan's warning for it. */
 export function ScanFieldRow({ flagged = false, warning, ...field }: Props) {
+  const s = useStrings();
   return (
     <View style={{ gap: tokens.space['space-1'] }}>
       <Field {...field} />
@@ -20,7 +21,7 @@ export function ScanFieldRow({ flagged = false, warning, ...field }: Props) {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: tokens.space['space-1'] }}>
           <Icon name="alert" size={16} color="warning" />
           <Text variant="caption" color="warning">
-            {en.scans.review.check}
+            {s.scans.review.check}
           </Text>
         </View>
       ) : null}

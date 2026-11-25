@@ -13,8 +13,7 @@ import { autoJourney } from '@/features/vehicle';
 import { createAppQueryClient, forgetVehicle } from '@/shared/api';
 import { onSessionEnd, signOut, startSession, useSession } from '@/shared/auth/session';
 import { Button, ErrorState, fontAssets, Ground, OfflineBanner, Screen, ThemeProvider, toast, ToastHost, useTheme } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
-import { LocaleProvider, useStrings } from '@/shared/i18n';
+import { LocaleProvider, stringsFor, useStrings } from '@/shared/i18n';
 import { goToGarage } from '@/shared/navigation/goToGarage';
 
 void SplashScreen.preventAutoHideAsync();
@@ -49,6 +48,18 @@ function ConsentGuard({ segments }: { segments: string[] }) {
     );
   }
   return onConsent || readingLegal ? null : <Redirect href="/consent" />;
+}
+
+/** The "car is gone" text in the current language, read by the query client's callback (it runs outside any component). */
+let goneMessage = stringsFor('en').vehicle.gone;
+
+/** Keeps `goneMessage` at the current language's text. */
+function GoneMessageSync() {
+  const text = useStrings().vehicle.gone;
+  useEffect(() => {
+    goneMessage = text;
+  }, [text]);
+  return null;
 }
 
 function Shell() {
@@ -96,7 +107,7 @@ export default function RootLayout() {
       onVehicleGone: (vin) => {
         forgetVehicle(client, vin);
         goToGarage();
-        toast(en.vehicle.gone);
+        toast(goneMessage);
       },
     });
     return client;
@@ -134,6 +145,7 @@ export default function RootLayout() {
       <QueryClientProvider client={queryClient}>
         <ThemeProvider>
           <LocaleProvider>
+            <GoneMessageSync />
             <AppLockBoundary>
               <Shell />
             </AppLockBoundary>

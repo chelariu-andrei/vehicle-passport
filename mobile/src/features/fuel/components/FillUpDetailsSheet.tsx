@@ -2,11 +2,10 @@ import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } fr
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Field, FilterChip, Switch, Text, tokens, useTheme } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
+import { useStrings } from '@/shared/i18n';
 
 import type { ChargeType, FuelFormState, FuelGrade } from '../model/fuelForm';
 
-const f = en.fuelLog.form;
 const GRADES: FuelGrade[] = ['STANDARD', 'PREMIUM'];
 const CHARGES: ChargeType[] = ['HOME', 'AC_PUBLIC', 'DC_FAST'];
 
@@ -40,13 +39,15 @@ export function FillUpDetailsSheet({ visible, details, isElectric, currencyError
   onChange(patch: Partial<Details>): void;
   onClose(): void;
 }) {
+  const str = useStrings();
+  const f = str.fuelLog.form;
   const { colors, scheme } = useTheme();
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: colors.scrim }}>
-          <Pressable accessibilityLabel={en.common.dismiss} style={{ flex: 1 }} onPress={onClose} />
+          <Pressable accessibilityLabel={str.common.dismiss} style={{ flex: 1 }} onPress={onClose} />
           <View
             accessibilityViewIsModal
             style={{
@@ -70,18 +71,18 @@ export function FillUpDetailsSheet({ visible, details, isElectric, currencyError
               <Field label={f.station} value={details.station} onChangeText={(station) => onChange({ station })} maxLength={60} />
               {isElectric ? (
                 <ChipGroup
-                  label={en.fuelLog.charge.label}
+                  label={str.fuelLog.charge.label}
                   options={CHARGES}
                   value={details.chargeType}
-                  labelOf={(c) => en.fuelLog.charge[c]}
+                  labelOf={(c) => str.fuelLog.charge[c]}
                   onChange={(chargeType) => onChange({ chargeType })}
                 />
               ) : (
                 <ChipGroup
-                  label={en.fuelLog.grade.label}
+                  label={str.fuelLog.grade.label}
                   options={GRADES}
                   value={details.grade}
-                  labelOf={(g) => en.fuelLog.grade[g]}
+                  labelOf={(g) => str.fuelLog.grade[g]}
                   onChange={(grade) => onChange({ grade })}
                 />
               )}

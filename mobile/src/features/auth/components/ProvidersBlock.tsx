@@ -4,7 +4,7 @@ import { SocialButton, Text, tokens } from '@/shared/design';
 import { useStrings } from '@/shared/i18n';
 
 import { authErrorMessage, useSocialSignIn } from '../api/useAuth';
-import { LegalLink } from './LegalLink';
+import { LegalSentence } from './LegalSentence';
 
 /** Apple (iOS only) then Google; nothing on the web. A cancelled sheet leaves everything as it was. */
 export function ProvidersBlock({ mode }: { mode: 'in' | 'up' }) {
@@ -37,7 +37,7 @@ export function ProvidersBlock({ mode }: { mode: 'in' | 'up' }) {
       ) : null}
       {mode === 'up' ? (
         <Text variant="caption" color="ink-muted">
-          {s.auth.continueCaption} <LegalLink type="terms" /> {s.auth.and} <LegalLink type="privacy" />
+          <LegalSentence template={s.auth.continueSentence} />
         </Text>
       ) : null}
       <Text variant="caption" color="ink-muted" style={{ textAlign: 'center' }}>

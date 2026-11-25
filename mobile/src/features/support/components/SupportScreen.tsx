@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { isApiError } from '@/shared/api';
-import { errorMessage } from '@/shared/api/errorMessage';
+import { useErrorMessage } from '@/shared/api/useErrorMessage';
 import { useIsOnline } from '@/shared/api/onlineStatus';
 import { AppBar, Button, Card, Field, Icon, Screen, Switch, Text, toast, tokens, useTheme } from '@/shared/design';
 import { useStrings, useValidationMessage } from '@/shared/i18n';
@@ -17,6 +17,7 @@ type Kind = 'problem' | 'question';
 
 /** Account > Contact support: a message, and optionally the device details, to the support team. */
 export function SupportScreen() {
+  const errorMessage = useErrorMessage();
   const s = useStrings();
   const { colors } = useTheme();
   const localized = useValidationMessage();

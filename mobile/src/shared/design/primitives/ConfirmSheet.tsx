@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Modal, Pressable, View } from 'react-native';
 
-import { en } from '../../i18n/en';
+import { useStrings } from '../../i18n';
 import { useTheme } from '../theme';
 import { tokens } from '../tokens.generated';
 import { Button } from './Button';
@@ -27,11 +27,12 @@ type Props = {
 };
 
 export function ConfirmSheet({ visible, title, body, children, confirmLabel, dismissLabel, danger = false, onConfirm, onCancel, onClose = onCancel, onDismiss }: Props) {
+  const s = useStrings();
   const { colors, scheme } = useTheme();
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} onDismiss={onDismiss}>
       <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: colors.scrim }}>
-        <Pressable accessibilityLabel={en.common.dismiss} style={{ flex: 1 }} onPress={onClose} />
+        <Pressable accessibilityLabel={s.common.dismiss} style={{ flex: 1 }} onPress={onClose} />
         <View
           accessibilityViewIsModal
           style={{

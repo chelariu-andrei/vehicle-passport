@@ -3,8 +3,8 @@ import { Pressable, View } from 'react-native';
 
 import type { components } from '@/shared/api/generated/schema';
 import { Icon, Skeleton, Text, tokens, useTheme } from '@/shared/design';
-import { useLocale } from '@/shared/i18n';
-import { en } from '@/shared/i18n/en';
+import { useLocale, useStrings } from '@/shared/i18n';
+import { formatNumber } from '@/shared/i18n/format';
 
 import { useFuelEntries } from '../api/useFuelEntries';
 import { useFuelStats } from '../api/useFuelStats';
@@ -52,6 +52,7 @@ function Bars({ values }: { values: number[] }) {
  * Before there is anything to measure it says what to do instead of showing a number. The whole card opens Fuel.
  */
 export function FuelCard({ vin, vehicleFuel }: { vin: string; vehicleFuel: VehicleFuelType }) {
+  const str = useStrings();
   const router = useRouter();
   const { locale } = useLocale();
   // The fuel screen opens on 6 months, so this read warms its cache.
@@ -60,7 +61,7 @@ export function FuelCard({ vin, vehicleFuel }: { vin: string; vehicleFuel: Vehic
   // Only asked when the 6 months are empty: older fill-ups change what the card says.
   const empty6m = data != null && (data.entryCount === 0 || !pickCardStats(data, vehicleFuel));
   const anyEntries = useFuelEntries(vin, empty6m);
-  const s = en.fuelLog.card;
+  const s = str.fuelLog.card;
 
   const picked = data ? pickCardStats(data, vehicleFuel) : null;
   const multiFuel = fuelTypeChoice(vehicleFuel).options.length > 1;
@@ -71,7 +72,7 @@ export function FuelCard({ vin, vehicleFuel }: { vin: string; vehicleFuel: Vehic
   if (stats.isPending) {
     body = <Skeleton width={160} height={36} />;
   } else if (stats.isError && !data) {
-    body = <Text color="ink-muted">{en.fuelLog.loadError}</Text>;
+    body = <Text color="ink-muted">{str.fuelLog.loadError}</Text>;
   } else if (data && (data.entryCount === 0 || !picked)) {
     if (anyEntries.isPending) {
       body = <Skeleton width={160} height={36} />;
@@ -81,18 +82,18 @@ export function FuelCard({ vin, vehicleFuel }: { vin: string; vehicleFuel: Vehic
       summary = text;
     }
   } else if (picked && picked.avgConsumption == null) {
-    body = <Text color="ink-muted">{en.fuelLog.stats.needsTanks}</Text>;
-    summary = en.fuelLog.stats.needsTanks;
+    body = <Text color="ink-muted">{str.fuelLog.stats.needsTanks}</Text>;
+    summary = str.fuelLog.stats.needsTanks;
   } else if (picked && picked.avgConsumption != null) {
     const full = formatConsumption(picked.avgConsumption, picked.fuelType, locale);
     const unit = consumptionUnit(picked.fuelType);
     const number = full.slice(0, full.length - unit.length).trim();
-    const unitLabel = multiFuel ? s.withType(unit, en.fuelLog.type[picked.fuelType]) : unit;
+    const unitLabel = multiFuel ? s.withType(unit, str.fuelLog.type[picked.fuelType]) : unit;
     const delta = consumptionDelta(picked.avgConsumption, picked.previousAvgConsumption ?? null);
-    const amount = delta ? new Intl.NumberFormat(locale === 'ro' ? 'ro-RO' : 'en-GB', { maximumFractionDigits: 1 }).format(delta.amount) : '';
+    const amount = delta ? formatNumber(locale, delta.amount, { maximumFractionDigits: 1 }) : '';
     const deltaText = delta ? (delta.direction === 'less' ? s.less(amount) : s.more(amount)) : null;
     const bars = lastConsumptions(oldestFirst(picked.points));
-    const value = multiFuel ? s.withType(full, en.fuelLog.type[picked.fuelType]) : full;
+    const value = multiFuel ? s.withType(full, str.fuelLog.type[picked.fuelType]) : full;
     summary = [value, deltaText].filter(Boolean).join(', ');
     body = (
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', flexWrap: 'wrap', gap: tokens.space['space-4'] }}>
@@ -124,11 +125,11 @@ export function FuelCard({ vin, vehicleFuel }: { vin: string; vehicleFuel: Vehic
     <Pressable
       testID="fuel-card"
       accessibilityRole="button"
-      accessibilityLabel={en.fuelLog.carRow}
+      accessibilityLabel={str.fuelLog.carRow}
       accessibilityValue={summary ? { text: [summary, cost].filter(Boolean).join(', ') } : undefined}
       onPress={() => router.push(`/vehicles/${vin}/fuel` as never)}
     >
-      {({ pressed }) => <CardFrame pressed={pressed} title={en.fuelLog.carRow} value={cost} body={body} />}
+      {({ pressed }) => <CardFrame pressed={pressed} title={str.fuelLog.carRow} value={cost} body={body} />}
     </Pressable>
   );
 }

@@ -1,6 +1,7 @@
 import { anEvent } from '../../../../test/fake-api';
 import { eventFormSchema, formatLocalDate, formInputOf, maxEventDate, newFormInput, parseMoney, parsePreset, presetFormInput, toEventRequest, typeDefaults } from './eventForm';
 import type { EventForm } from './eventForm';
+import { en } from '@/shared/i18n/en';
 
 test('parseMoney reads a decimal point or a decimal comma', () => {
   expect(parseMoney('149,50')).toBe(149.5);
@@ -149,7 +150,7 @@ describe('eventFormSchema', () => {
     customFields: [],
   };
   const parse = (type: EventForm['type'], over: Record<string, unknown> = {}) =>
-    eventFormSchema(type, '2026-06-01').safeParse({ ...input, type, ...over });
+    eventFormSchema(type, '2026-06-01', en).safeParse({ ...input, type, ...over });
 
   test('a plain service parses to numbers and nulls', () => {
     const r = parse('SERVICE');

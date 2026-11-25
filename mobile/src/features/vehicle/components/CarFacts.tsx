@@ -2,15 +2,18 @@ import { View } from 'react-native';
 
 import { latestOdometer, useTimeline } from '@/features/event';
 import { Skeleton, Text, tokens } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
+import { useStrings } from '@/shared/i18n';
+import { useFormat } from '@/shared/i18n/format';
 
 import type { VehicleResponse } from '../api/useVehicles';
 
 /** Year, fuel and engine on the left; the latest odometer on the right. Both wrap rather than cut at large text sizes. */
 export function CarFacts({ car }: { car: VehicleResponse }) {
+  const s = useStrings();
+  const format = useFormat();
   const timeline = useTimeline(car.vin);
   const odometer = timeline.data ? latestOdometer(timeline.data) : undefined;
-  const facts = [String(car.year), en.fuel[car.fuel], ...(car.engine ? [car.engine] : [])].join(' · ');
+  const facts = [String(car.year), s.fuel[car.fuel], ...(car.engine ? [car.engine] : [])].join(' · ');
 
   return (
     <View
@@ -23,9 +26,9 @@ export function CarFacts({ car }: { car: VehicleResponse }) {
       {timeline.isPending ? (
         <Skeleton width={120} height={24} />
       ) : odometer ? (
-        <Text variant="title">{en.garage.odometer(odometer.km)}</Text>
+        <Text variant="title">{s.garage.odometer(format.number(odometer.km))}</Text>
       ) : (
-        <Text color="ink-muted">{timeline.isError ? en.garage.odometerUnavailable : en.garage.noEntries}</Text>
+        <Text color="ink-muted">{timeline.isError ? s.garage.odometerUnavailable : s.garage.noEntries}</Text>
       )}
     </View>
   );

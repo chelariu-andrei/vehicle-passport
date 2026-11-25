@@ -5,15 +5,14 @@ import { z } from 'zod';
 
 import { Button, Field, tokens } from '@/shared/design';
 import { useStrings, useValidationMessage } from '@/shared/i18n';
-import { en } from '@/shared/i18n/en';
-import { displayNameSchema, emailSchema, passwordSchema } from '@/shared/validation';
+import { displayNameSchema, emailSchema, existingPasswordSchema, passwordSchema } from '@/shared/validation';
 
 import { TermsCheckbox } from './TermsCheckbox';
 
 const signInSchema = z.object({
   email: emailSchema,
   // Sign-in accepts whatever the account already has; the length rules apply when choosing one.
-  password: z.string().min(1, en.validation.passwordRequired),
+  password: existingPasswordSchema,
 });
 const signUpSchema = z.object({
   displayName: displayNameSchema,

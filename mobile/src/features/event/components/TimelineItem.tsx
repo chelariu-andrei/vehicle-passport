@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { EvidenceBadge, Icon, Text, tokens, useTheme } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
+import { useLang, useStrings } from '@/shared/i18n';
 
 import { COMPONENT_CONFIG } from '../model/components';
 import { dayAndMonth } from '../model/display';
@@ -28,6 +28,7 @@ function TypeTile({ event }: { event: EventResponse }) {
 
 /** Up to two component chips and "+n" for the rest. */
 function ComponentChips({ components }: { components: EventResponse['components'] }) {
+  const s = useStrings();
   const { colors } = useTheme();
   if (components.length === 0) return null;
   const shown = components.slice(0, MAX_CHIPS);
@@ -38,7 +39,7 @@ function ComponentChips({ components }: { components: EventResponse['components'
       {shown.map((component) => (
         <View key={component} style={chip}>
           <Text variant="caption" color="ink-muted">
-            {COMPONENT_CONFIG[component].label()}
+            {COMPONENT_CONFIG[component].label(s)}
           </Text>
         </View>
       ))}
@@ -56,17 +57,19 @@ function ComponentChips({ components }: { components: EventResponse['components'
  * A hairline separates rows; there is no box. On the full timeline the rail's dot stands for the type, so `tile` is off there.
  */
 export function TimelineItem({ vin, event, tile = true }: { vin: string; event: EventResponse; tile?: boolean }) {
+  const s = useStrings();
+  const lang = useLang();
   const router = useRouter();
   const { colors } = useTheme();
-  const title = eventTitle(event);
-  const meta = eventSubtitle(event);
-  const marker = validityMarker(event, formatLocalDate(new Date()));
-  const { day, month } = dayAndMonth(event.date);
+  const title = eventTitle(event, s);
+  const meta = eventSubtitle(event, lang);
+  const marker = validityMarker(event, formatLocalDate(new Date()), lang);
+  const { day, month } = dayAndMonth(event.date, lang.locale);
   return (
     <Pressable
       testID="timeline-item"
       accessibilityRole="button"
-      accessibilityLabel={`${title}, ${event.date}, ${meta}${marker ? `, ${marker.text}` : ''}, ${en.evidence.a11y(en.evidence[event.evidence])}${event.attachmentCount > 0 ? `, ${en.event.documents.count(event.attachmentCount)}` : ''}`}
+      accessibilityLabel={`${title}, ${event.date}, ${meta}${marker ? `, ${marker.text}` : ''}, ${s.evidence.a11y(s.evidence[event.evidence])}${event.attachmentCount > 0 ? `, ${s.event.documents.count(event.attachmentCount)}` : ''}`}
       onPress={() => router.push(`/vehicles/${vin}/events/${event.id}`)}
       style={{
         minHeight: 48,

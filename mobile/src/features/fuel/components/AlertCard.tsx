@@ -1,13 +1,14 @@
 import { Pressable, View } from 'react-native';
 
 import { Icon, Text, tokens, useTheme } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
+import { useStrings } from '@/shared/i18n';
 
 /** The server's consumption warning in plain words with both numbers. It has no dismiss: it goes when the next full tank is normal. */
 export function AlertCard({ deltaPct, latest, baseline, onPress }: { deltaPct: number; latest: string; baseline: string; onPress(): void }) {
+  const str = useStrings();
   const { colors } = useTheme();
-  const title = en.fuelLog.stats.alertTitle(`${Math.round(deltaPct)} %`);
-  const body = en.fuelLog.stats.alertBody(latest, baseline);
+  const title = str.fuelLog.stats.alertTitle(`${Math.round(deltaPct)} %`);
+  const body = str.fuelLog.stats.alertBody(latest, baseline);
   return (
     <Pressable
       accessibilityRole="alert"

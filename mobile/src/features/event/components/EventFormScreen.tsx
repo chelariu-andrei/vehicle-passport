@@ -6,10 +6,10 @@ import { Controller, useForm, useWatch } from 'react-hook-form';
 import type { Resolver } from 'react-hook-form';
 import { Pressable, ScrollView, View } from 'react-native';
 
-import { errorMessage, qk } from '@/shared/api';
+import { useErrorMessage, qk } from '@/shared/api';
 import { ActionBar, AppBar, ConfirmSheet, ErrorState, Field, Icon, Screen, Skeleton, Text, toast, tokens, useTheme } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
 import { useBack } from '@/shared/navigation/useBack';
+import { useLang, useStrings } from '@/shared/i18n';
 
 import { useAddEvent } from '../api/useAddEvent';
 import { uploadAttachments } from '../api/useUploadAttachments';
@@ -46,10 +46,11 @@ function firstMessage(error: unknown): string | undefined {
 }
 
 function TypePicker({ value, onChange }: { value: EventType; onChange(type: EventType): void }) {
+  const s = useStrings();
   const { colors } = useTheme();
   return (
-    <View style={{ gap: tokens.space['space-1'] }} accessibilityRole="radiogroup" accessibilityLabel={en.event.typeLabel}>
-      <Text variant="label">{en.event.typeLabel}</Text>
+    <View style={{ gap: tokens.space['space-1'] }} accessibilityRole="radiogroup" accessibilityLabel={s.event.typeLabel}>
+      <Text variant="label">{s.event.typeLabel}</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space['space-2'] }}>
         {EVENT_TYPES.map((type) => {
           const selected = type === value;
@@ -58,7 +59,7 @@ function TypePicker({ value, onChange }: { value: EventType; onChange(type: Even
             <Pressable
               key={type}
               accessibilityRole="radio"
-              accessibilityLabel={config.label()}
+              accessibilityLabel={config.label(s)}
               accessibilityState={{ selected }}
               onPress={() => onChange(type)}
               style={{
@@ -77,7 +78,7 @@ function TypePicker({ value, onChange }: { value: EventType; onChange(type: Even
             >
               <Icon name={config.icon} size={24} color={config.tint} />
               <Text variant="caption" style={{ textAlign: 'center' }}>
-                {config.label()}
+                {config.label(s)}
               </Text>
             </Pressable>
           );
@@ -99,6 +100,9 @@ function ReadOnly({ label, value }: { label: string; value: string }) {
 }
 
 function Form({ vin, original, preset }: { vin: string; original: EventResponse | null; preset?: EventPreset | null }) {
+  const s = useStrings();
+  const lang = useLang();
+  const errorMessage = useErrorMessage();
   const add = useAddEvent(vin);
   const update = useUpdateEvent(vin, original?.id ?? '');
   const save = original ? update : add;
@@ -106,8 +110,8 @@ function Form({ vin, original, preset }: { vin: string; original: EventResponse 
   const maxDate = useMemo(() => maxEventDate(new Date()), []);
   // The rules follow the type chosen, so the schema is picked when the form is checked.
   const resolver = useMemo<Resolver<EventFormInput, unknown, EventForm>>(
-    () => (values, context, options) => zodResolver(eventFormSchema(values.type, maxDate))(values, context, options) as ReturnType<Resolver<EventFormInput, unknown, EventForm>>,
-    [maxDate],
+    () => (values, context, options) => zodResolver(eventFormSchema(values.type, maxDate, s))(values, context, options) as ReturnType<Resolver<EventFormInput, unknown, EventForm>>,
+    [maxDate, s],
   );
   const {
     control,
@@ -203,7 +207,7 @@ function Form({ vin, original, preset }: { vin: string; original: EventResponse 
     }
     if (!mounted.current) return;
     if (failed > 0) {
-      const { failedUploads, duplicateUploads } = en.event.documents;
+      const { failedUploads, duplicateUploads } = s.event.documents;
       toast(duplicates > 0 ? `${failedUploads(failed, files.length)} ${duplicateUploads(duplicates)}` : failedUploads(failed, files.length));
     }
     setExit({ go: close });
@@ -237,18 +241,18 @@ function Form({ vin, original, preset }: { vin: string; original: EventResponse 
     <Screen
       scroll
       header={<AppBar onBack={leave} />}
-      footer={<ActionBar primary={{ title: en.event.save, loading: save.isPending || uploading, onPress: submit }} />}
+      footer={<ActionBar primary={{ title: s.event.save, loading: save.isPending || uploading, onPress: submit }} />}
     >
       <Text variant="display-xl" accessibilityRole="header">
-        {original ? en.event.editTitle : en.event.addTitle}
+        {original ? s.event.editTitle : s.event.addTitle}
       </Text>
       {documented ? (
         <>
-          <Text color="ink-muted">{en.event.documentedNote}</Text>
-          <ReadOnly label={en.event.typeLabel} value={eventTypeConfig(original.type).label()} />
-          <ReadOnly label={en.event.date} value={original.date} />
-          <ReadOnly label={en.event.odometer} value={String(original.odometerKm)} />
-          <ReadOnly label={en.event.cost} value={`${original.costAmount} ${original.currency}`} />
+          <Text color="ink-muted">{s.event.documentedNote}</Text>
+          <ReadOnly label={s.event.typeLabel} value={eventTypeConfig(original.type).label(s)} />
+          <ReadOnly label={s.event.date} value={original.date} />
+          <ReadOnly label={s.event.odometer} value={String(original.odometerKm)} />
+          <ReadOnly label={s.event.cost} value={`${original.costAmount} ${original.currency}`} />
         </>
       ) : (
         <>
@@ -262,8 +266,8 @@ function Form({ vin, original, preset }: { vin: string; original: EventResponse 
             name="date"
             render={({ field }) => (
               <DateField
-                label={en.event.date}
-                accessibilityLabel={en.event.chooseDate(field.value)}
+                label={s.event.date}
+                accessibilityLabel={s.event.chooseDate(field.value)}
                 testID="event-date-picker"
                 value={field.value}
                 maxDate={maxDate}
@@ -277,7 +281,7 @@ function Form({ vin, original, preset }: { vin: string; original: EventResponse 
               control={control}
               name="customLabel"
               render={({ field }) => (
-                <Field label={en.event.customLabel} value={field.value} onChangeText={onChangeOf(field.onChange)} onBlur={field.onBlur} maxLength={60} error={text('customLabel')} />
+                <Field label={s.event.customLabel} value={field.value} onChangeText={onChangeOf(field.onChange)} onBlur={field.onBlur} maxLength={60} error={text('customLabel')} />
               )}
             />
           ) : null}
@@ -354,8 +358,8 @@ function Form({ vin, original, preset }: { vin: string; original: EventResponse 
               name="validFrom"
               render={({ field }) => (
                 <DateField
-                  label={en.event.validFrom}
-                  accessibilityLabel={en.event.chooseDateFor(en.event.validFrom, field.value)}
+                  label={s.event.validFrom}
+                  accessibilityLabel={s.event.chooseDateFor(s.event.validFrom, field.value)}
                   testID="event-valid-from-picker"
                   value={field.value}
                   onChange={onChangeOf(field.onChange)}
@@ -371,8 +375,8 @@ function Form({ vin, original, preset }: { vin: string; original: EventResponse 
               name="validUntil"
               render={({ field }) => (
                 <DateField
-                  label={en.event.validUntilField}
-                  accessibilityLabel={en.event.chooseDateFor(en.event.validUntilField, field.value)}
+                  label={s.event.validUntilField}
+                  accessibilityLabel={s.event.chooseDateFor(s.event.validUntilField, field.value)}
                   testID="event-valid-until-picker"
                   value={field.value}
                   onChange={onChangeOf(field.onChange)}
@@ -396,8 +400,8 @@ function Form({ vin, original, preset }: { vin: string; original: EventResponse 
             name="odometerKm"
             render={({ field }) => (
               <Field
-                label={en.event.odometer}
-                helper={config.odometer === 'optional' ? en.event.optional : undefined}
+                label={s.event.odometer}
+                helper={config.odometer === 'optional' ? s.event.optional : undefined}
                 value={field.value}
                 onChangeText={onChangeOf(field.onChange)}
                 onBlur={field.onBlur}
@@ -412,7 +416,7 @@ function Form({ vin, original, preset }: { vin: string; original: EventResponse 
             name="costAmount"
             render={({ field }) => (
               <Field
-                label={en.event.cost}
+                label={s.event.cost}
                 value={field.value}
                 onChangeText={onChangeOf(field.onChange)}
                 onBlur={field.onBlur}
@@ -426,7 +430,7 @@ function Form({ vin, original, preset }: { vin: string; original: EventResponse 
             name="currency"
             render={({ field }) => (
               <Field
-                label={en.event.currency}
+                label={s.event.currency}
                 value={field.value}
                 // The contract takes three capital letters, so the field writes them.
                 onChangeText={(next) => onChangeOf(field.onChange)(next.toUpperCase())}
@@ -458,7 +462,7 @@ function Form({ vin, original, preset }: { vin: string; original: EventResponse 
         onChange={setFiles}
         disabled={busy}
         capacity={MAX_STAGED - (original?.attachmentCount ?? 0)}
-        hint={config.documentHint?.()}
+        hint={config.documentHint?.(s)}
       >
         {original ? <AttachmentList vin={vin} eventId={original.id} count={original.attachmentCount} editable bare /> : null}
       </DocumentsSection>
@@ -482,7 +486,7 @@ function Form({ vin, original, preset }: { vin: string; original: EventResponse 
         name="notes"
         render={({ field }) => (
           <Field
-            label={en.event.notes}
+            label={s.event.notes}
             value={field.value}
             onChangeText={onChangeOf(field.onChange)}
             onBlur={field.onBlur}
@@ -499,17 +503,17 @@ function Form({ vin, original, preset }: { vin: string; original: EventResponse 
       ) : null}
       <ConfirmSheet
         visible={checking !== null}
-        title={en.event.check.title}
-        body={en.event.check.body}
-        confirmLabel={en.event.check.confirm}
-        dismissLabel={en.event.check.back}
+        title={s.event.check.title}
+        body={s.event.check.body}
+        confirmLabel={s.event.check.confirm}
+        dismissLabel={s.event.check.back}
         onConfirm={confirm}
         onCancel={() => setChecking(null)}
       >
         {/* Long notes scroll here, so the buttons below stay on screen. */}
         <ScrollView style={{ maxHeight: 280 }} contentContainerStyle={{ gap: tokens.space['space-3'] }}>
           {checking
-            ? eventSummary(checking, documents).map((row, index) => (
+            ? eventSummary(checking, documents, lang).map((row, index) => (
                 <View key={`${index}:${row.label}`} style={{ gap: tokens.space['space-1'] }}>
                   <Text variant="label" color="ink-muted">
                     {row.label}
@@ -526,6 +530,7 @@ function Form({ vin, original, preset }: { vin: string; original: EventResponse 
 
 /** Adds an event, or with `eventId` edits one. The original comes from the timeline already loaded for the car. */
 export function EventFormScreen({ vin, eventId, preset }: { vin: string; eventId?: string; preset?: EventPreset | null }) {
+  const s = useStrings();
   const back = useBack('/');
   const timeline = useTimeline(vin);
   if (eventId === undefined) return <Form vin={vin} original={null} preset={preset} />;
@@ -534,7 +539,7 @@ export function EventFormScreen({ vin, eventId, preset }: { vin: string; eventId
   return (
     <Screen header={<AppBar onBack={back} />}>
       {timeline.data ? (
-        <Text accessibilityRole="alert">{en.errors.codes['event-not-found']}</Text>
+        <Text accessibilityRole="alert">{s.errors.codes['event-not-found']}</Text>
       ) : timeline.isError ? (
         <ErrorState onRetry={() => void timeline.refetch()} />
       ) : (

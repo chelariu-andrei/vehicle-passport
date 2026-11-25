@@ -5,7 +5,7 @@ import { Modal, Platform, Pressable, useWindowDimensions, View } from 'react-nat
 
 import { DeadlinesRow } from '@/features/deadlines';
 import { FuelCard } from '@/features/fuel';
-import { errorMessage, forgetVehicle, useRefetchOnFocus } from '@/shared/api';
+import { useErrorMessage, forgetVehicle, useRefetchOnFocus } from '@/shared/api';
 import {
   ActionBar,
   ConfirmSheet,
@@ -20,9 +20,9 @@ import {
   tokens,
   useTheme,
 } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
 import { goToGarage } from '@/shared/navigation/goToGarage';
 import { CarSilhouette, CarViewer, NEUTRAL_LOOK, hasLook, lookOf } from '@/shared/viewer';
+import { useStrings } from '@/shared/i18n';
 
 import { useActiveCar } from '../api/useActiveCar';
 import { useClaims } from '../api/useClaims';
@@ -46,6 +46,7 @@ type MenuItem = { title: string; onPress: () => void; danger?: boolean };
 
 /** The overflow sheet. It closes by tapping outside; every item is a full-width 48 point row. */
 function OverflowMenu({ visible, items, onClose }: { visible: boolean; items: MenuItem[]; onClose: () => void }) {
+  const s = useStrings();
   const { colors, scheme } = useTheme();
   // The chosen action waits until this modal has gone: iOS can drop a modal presented while another is dismissing.
   const pending = useRef<(() => void) | null>(null);
@@ -68,7 +69,7 @@ function OverflowMenu({ visible, items, onClose }: { visible: boolean; items: Me
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} onDismiss={runPending}>
       <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: colors.scrim }}>
-        <Pressable accessibilityLabel={en.common.dismiss} style={{ flex: 1 }} onPress={onClose} />
+        <Pressable accessibilityLabel={s.common.dismiss} style={{ flex: 1 }} onPress={onClose} />
         <View
           accessibilityViewIsModal
           style={{
@@ -102,6 +103,7 @@ function OverflowMenu({ visible, items, onClose }: { visible: boolean; items: Me
 }
 
 function Header({ right }: { right?: React.ReactNode }) {
+  const s = useStrings();
   return (
     <View
       style={{
@@ -113,7 +115,7 @@ function Header({ right }: { right?: React.ReactNode }) {
       }}
     >
       <View style={{ flex: 1 }}>
-        <CarSwitcher fallbackTitle={en.cars.emptyTitle} />
+        <CarSwitcher fallbackTitle={s.cars.emptyTitle} />
       </View>
       {right}
     </View>
@@ -121,6 +123,8 @@ function Header({ right }: { right?: React.ReactNode }) {
 }
 
 function ActiveCar({ car, onlyCar }: { car: VehicleResponse; onlyCar: boolean }) {
+  const s = useStrings();
+  const errorMessage = useErrorMessage();
   const router = useRouter();
   const queryClient = useQueryClient();
   const focused = useIsFocused();
@@ -163,11 +167,11 @@ function ActiveCar({ car, onlyCar }: { car: VehicleResponse; onlyCar: boolean })
   };
 
   const items: MenuItem[] = [
-    { title: en.vehicle.edit, onPress: () => router.push(`/vehicles/${vin}/edit`) },
-    { title: en.look.change, onPress: () => router.push(`/vehicles/${vin}/look`) },
+    { title: s.vehicle.edit, onPress: () => router.push(`/vehicles/${vin}/edit`) },
+    { title: s.look.change, onPress: () => router.push(`/vehicles/${vin}/look`) },
     // With one car the title opens nothing, so adding another lives here.
-    ...(onlyCar ? [{ title: en.cars.add, onPress: () => router.push('/onboarding') }] : []),
-    { title: en.vehicle.release, onPress: () => setConfirming(true), danger: true },
+    ...(onlyCar ? [{ title: s.cars.add, onPress: () => router.push('/onboarding') }] : []),
+    { title: s.vehicle.release, onPress: () => setConfirming(true), danger: true },
   ];
 
   return (
@@ -178,7 +182,7 @@ function ActiveCar({ car, onlyCar }: { car: VehicleResponse; onlyCar: boolean })
           right={
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={en.vehicle.more}
+              accessibilityLabel={s.vehicle.more}
               onPress={() => setMenu(true)}
               style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
             >
@@ -188,14 +192,14 @@ function ActiveCar({ car, onlyCar }: { car: VehicleResponse; onlyCar: boolean })
         />
       }
       // The one thing that recurs often enough to sit here. Records and passports live in their own tabs.
-      footer={<ActionBar primary={{ title: en.fuelLog.addFuel, onPress: () => router.push(`/vehicles/${vin}/fuel/new` as never) }} />}
+      footer={<ActionBar primary={{ title: s.fuelLog.addFuel, onPress: () => router.push(`/vehicles/${vin}/fuel/new` as never) }} />}
     >
       {/* The stage never gates the rest of the screen: it shows a still until the 3D is ready. */}
       <View style={{ height: height * STAGE_SHARE, borderRadius: tokens.radius['radius-lg'], overflow: 'hidden' }}>
         <CarViewer look={lookOf(shown)} active={focused} />
       </View>
       <Text variant="caption" color="ink-muted" style={{ textAlign: 'center' }}>
-        {en.vehicle.illustrative}
+        {s.vehicle.illustrative}
       </Text>
 
       {hasLook(shown) ? null : <MakeItYoursRow vin={vin} />}
@@ -213,10 +217,10 @@ function ActiveCar({ car, onlyCar }: { car: VehicleResponse; onlyCar: boolean })
       <OverflowMenu visible={menu} items={items} onClose={() => setMenu(false)} />
       <ConfirmSheet
         visible={confirming}
-        title={en.vehicle.releaseTitle}
-        body={en.vehicle.releaseBody}
-        confirmLabel={en.vehicle.releaseConfirm}
-        dismissLabel={en.vehicle.releaseKeep}
+        title={s.vehicle.releaseTitle}
+        body={s.vehicle.releaseBody}
+        confirmLabel={s.vehicle.releaseConfirm}
+        dismissLabel={s.vehicle.releaseKeep}
         danger
         onConfirm={giveUp}
         onCancel={() => setConfirming(false)}
@@ -227,6 +231,7 @@ function ActiveCar({ car, onlyCar }: { car: VehicleResponse; onlyCar: boolean })
 
 /** The Car tab: the active car's detail. */
 export function CarHomeScreen() {
+  const s = useStrings();
   const router = useRouter();
   const active = useActiveCar();
   const vehicles = useVehicles();
@@ -254,7 +259,7 @@ export function CarHomeScreen() {
   if (active.status === 'loading') {
     return (
       <Screen header={<Header />}>
-        <View accessible accessibilityLabel={en.common.loading} style={{ gap: tokens.space['space-4'] }}>
+        <View accessible accessibilityLabel={s.common.loading} style={{ gap: tokens.space['space-4'] }}>
           <View style={{ height: 160, alignItems: 'center', justifyContent: 'center' }}>
             <CarSilhouette look={NEUTRAL_LOOK} width={240} />
           </View>
@@ -268,9 +273,9 @@ export function CarHomeScreen() {
   return (
     <Screen scroll header={<Header />}>
       <EmptyState
-        title={en.garage.emptyTitle}
-        body={en.garage.emptyBody}
-        action={{ title: en.cars.add, onPress: () => router.push('/onboarding') }}
+        title={s.garage.emptyTitle}
+        body={s.garage.emptyBody}
+        action={{ title: s.cars.add, onPress: () => router.push('/onboarding') }}
       />
       {(claims.data ?? []).map((claim) => (
         <PendingClaimRow key={claim.claimId} claim={claim} />

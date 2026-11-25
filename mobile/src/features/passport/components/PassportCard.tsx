@@ -3,7 +3,7 @@ import { Pressable, View } from 'react-native';
 
 import type { VehicleResponse } from '@/features/vehicle';
 import { Card, Icon, Text, tokens, useTheme } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
+import { useLocale, useStrings } from '@/shared/i18n';
 
 import { formatDate, passportHeader } from '../model/display';
 import type { PassportResponse } from '../model/display';
@@ -18,12 +18,14 @@ export function PassportCard({
   vehicles: VehicleResponse[];
   hero?: boolean;
 }) {
+  const s = useStrings();
+  const { locale } = useLocale();
   const router = useRouter();
   const { colors, scheme } = useTheme();
   const header = passportHeader(passport, vehicles);
   const tone = hero ? 'on-brand-deep' : 'ink-muted';
-  const status = en.passport.status[passport.status];
-  const expiry = passport.expiresAt ? en.passport.expires(formatDate(passport.expiresAt)) : en.passport.noExpiry;
+  const status = s.passport.status[passport.status];
+  const expiry = passport.expiresAt ? s.passport.expires(formatDate(passport.expiresAt, locale)) : s.passport.noExpiry;
 
   return (
     <Pressable
@@ -50,7 +52,7 @@ export function PassportCard({
         >
           <Icon name="doc" size={16} color={tone} />
           <Text variant="caption" color={tone} style={{ flex: 1 }}>
-            {en.passport.frozen}
+            {s.passport.frozen}
           </Text>
         </View>
         <Text variant="title-lg" color={hero ? 'on-brand-deep' : undefined}>

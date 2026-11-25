@@ -2,7 +2,7 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import { Pressable, View } from 'react-native';
 
 import { Card, Icon, Skeleton, Text, tokens, useTheme } from '@/shared/design';
-import { useStrings } from '@/shared/i18n';
+import { useLocale, useStrings } from '@/shared/i18n';
 
 import type { TimelineSummary } from '../api/useTimelineSummary';
 import { eventTypeConfig, formatMoney, groupThousands } from '../model/eventTypes';
@@ -24,6 +24,7 @@ function Stat({ label, children }: { label: string; children: React.ReactNode })
 
 /** The four most frequent types, each with a swatch in its rail colour, then "+n" for the rest. */
 function TypeCounts({ counts }: { counts: TimelineSummary['countsByType'] }) {
+  const s = useStrings();
   const { colors } = useTheme();
   const t = useStrings().timeline;
   // The server lists types in registry order; the card leads with the most frequent, ties keep that order.
@@ -36,7 +37,7 @@ function TypeCounts({ counts }: { counts: TimelineSummary['countsByType'] }) {
       {shown.map(({ type, count }) => (
         <View key={type} style={{ flexDirection: 'row', alignItems: 'center', gap: tokens.space['space-1'] }}>
           <View style={{ width: SWATCH, height: SWATCH, borderRadius: SWATCH / 2, backgroundColor: colors[eventTypeConfig(type).tint] }} />
-          <Text variant="caption">{`${eventTypeConfig(type).label()} ${count}`}</Text>
+          <Text variant="caption">{`${eventTypeConfig(type).label(s)} ${count}`}</Text>
         </View>
       ))}
       {more > 0 ? (
@@ -54,11 +55,12 @@ function TypeCounts({ counts }: { counts: TimelineSummary['countsByType'] }) {
  */
 export function SummaryCard({ summary }: { summary: UseQueryResult<TimelineSummary> }) {
   const { common, timeline: t } = useStrings();
+  const { locale } = useLocale();
   const { data } = summary;
 
   let body: React.ReactNode;
   if (data) {
-    const cost = data.costByCurrency.map((c) => formatMoney(c.amount, c.currency)).join(' · ');
+    const cost = data.costByCurrency.map((c) => formatMoney(c.amount, c.currency, locale)).join(' · ');
     body = (
       <View style={{ gap: tokens.space['space-3'], opacity: summary.isPlaceholderData ? 0.6 : 1 }}>
         <Stat label={t.cost}>
@@ -74,7 +76,7 @@ export function SummaryCard({ summary }: { summary: UseQueryResult<TimelineSumma
                 </Text>
               </>
             ) : (
-              <Text variant="title">{t.km(groupThousands(data.distance.km))}</Text>
+              <Text variant="title">{t.km(groupThousands(data.distance.km, locale))}</Text>
             )}
           </Stat>
           <Stat label={t.events}>

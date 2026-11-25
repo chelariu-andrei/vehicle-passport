@@ -1,6 +1,6 @@
 import { Modal, Pressable, ScrollView, View } from 'react-native';
 
-import { en } from '../../i18n/en';
+import { useStrings } from '../../i18n';
 import { useTheme } from '../theme';
 import { tokens } from '../tokens.generated';
 import { Button } from './Button';
@@ -22,6 +22,7 @@ type Props<T extends string> = {
 
 /** A bottom sheet of checkbox rows. */
 export function SelectSheet<T extends string>({ visible, title, options, selected, multiple, onChange, onClose }: Props<T>) {
+  const s = useStrings();
   const { colors, scheme } = useTheme();
   const choose = (value: T) => {
     if (!multiple) return onChange([value]);
@@ -30,7 +31,7 @@ export function SelectSheet<T extends string>({ visible, title, options, selecte
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: colors.scrim }}>
-        <Pressable accessibilityLabel={en.common.dismiss} style={{ flex: 1 }} onPress={onClose} />
+        <Pressable accessibilityLabel={s.common.dismiss} style={{ flex: 1 }} onPress={onClose} />
         <View
           accessibilityViewIsModal
           style={{
@@ -80,7 +81,7 @@ export function SelectSheet<T extends string>({ visible, title, options, selecte
               );
             })}
           </ScrollView>
-          <Button kind="quiet" title={en.common.done} onPress={onClose} />
+          <Button kind="quiet" title={s.common.done} onPress={onClose} />
         </View>
       </View>
     </Modal>

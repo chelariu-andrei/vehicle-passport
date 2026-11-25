@@ -2,23 +2,24 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { errorMessage } from '@/shared/api';
+import { useErrorMessage } from '@/shared/api';
 import { ActionBar, AppBar, Card, Icon, Screen, Text, tokens, useTheme } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
 import { useBack } from '@/shared/navigation/useBack';
+import { useStrings } from '@/shared/i18n';
 
 import { useCreatePassport } from '../api/useCreatePassport';
 import { expiryFrom } from '../model/display';
 import type { ExpiryChoice } from '../model/display';
 
-const CHOICES: { choice: ExpiryChoice; label: string }[] = [
-  { choice: 7, label: en.passport.expiry[7] },
-  { choice: 30, label: en.passport.expiry[30] },
-  { choice: 90, label: en.passport.expiry[90] },
-  { choice: null, label: en.passport.expiry.none },
-];
-
 export function CreatePassportScreen({ vin }: { vin: string }) {
+  const str = useStrings();
+  const choices: { choice: ExpiryChoice; label: string }[] = [
+    { choice: 7, label: str.passport.expiry[7] },
+    { choice: 30, label: str.passport.expiry[30] },
+    { choice: 90, label: str.passport.expiry[90] },
+    { choice: null, label: str.passport.expiry.none },
+  ];
+  const errorMessage = useErrorMessage();
   const router = useRouter();
   const { colors } = useTheme();
   const create = useCreatePassport(vin);
@@ -34,24 +35,24 @@ export function CreatePassportScreen({ vin }: { vin: string }) {
     <Screen
       scroll
       header={<AppBar onBack={close} />}
-      footer={<ActionBar primary={{ title: en.passport.createSubmit, loading: create.isPending, onPress: submit }} />}
+      footer={<ActionBar primary={{ title: str.passport.createSubmit, loading: create.isPending, onPress: submit }} />}
     >
       <Text variant="display-xl" accessibilityRole="header">
-        {en.passport.createTitle}
+        {str.passport.createTitle}
       </Text>
       <Card style={{ gap: tokens.space['space-2'] }}>
         <Text variant="title" accessibilityRole="header">
-          {en.passport.freezeTitle}
+          {str.passport.freezeTitle}
         </Text>
         <Text variant="body-lg" color="ink-muted">
-          {en.passport.freezeBody}
+          {str.passport.freezeBody}
         </Text>
       </Card>
 
-      <View accessibilityRole="radiogroup" accessibilityLabel={en.passport.expiryLabel} style={{ gap: tokens.space['space-2'] }}>
-        <Text variant="label">{en.passport.expiryLabel}</Text>
+      <View accessibilityRole="radiogroup" accessibilityLabel={str.passport.expiryLabel} style={{ gap: tokens.space['space-2'] }}>
+        <Text variant="label">{str.passport.expiryLabel}</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space['space-2'] }}>
-          {CHOICES.map((option) => {
+          {choices.map((option) => {
             const selected = option.choice === choice;
             return (
               <Pressable

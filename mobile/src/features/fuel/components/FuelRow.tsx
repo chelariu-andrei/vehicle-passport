@@ -1,20 +1,22 @@
+import type { Locale } from '@/shared/i18n';
 import { Pressable, View } from 'react-native';
 
 import { Icon, Text, tokens, useTheme } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
+import { useStrings } from '@/shared/i18n';
 
 import type { FuelEntry } from '../api/useFuelEntries';
 import { formatConsumption, formatMoney, formatQuantity, unitOf } from '../model/fuelDisplay';
 
 /** One fill-up of the history: date, fuel, quantity and total; then station, grade and consumption when there are any. */
-export function FuelRow({ entry, locale, onPress }: { entry: FuelEntry; locale: string; onPress(): void }) {
+export function FuelRow({ entry, locale, onPress }: { entry: FuelEntry; locale: Locale; onPress(): void }) {
+  const str = useStrings();
   const { colors } = useTheme();
-  const top = [entry.date, en.fuelLog.type[entry.fuelType], formatQuantity(entry.quantity, unitOf(entry.fuelType), locale), formatMoney(entry.total, entry.currency, locale)];
+  const top = [entry.date, str.fuelLog.type[entry.fuelType], formatQuantity(entry.quantity, unitOf(entry.fuelType), locale), formatMoney(entry.total, entry.currency, locale)];
   const consumption = entry.consumption ?? null;
   const details = [
     entry.station ?? null,
-    entry.grade ? en.fuelLog.grade[entry.grade] : null,
-    entry.chargeType ? en.fuelLog.charge[entry.chargeType] : null,
+    entry.grade ? str.fuelLog.grade[entry.grade] : null,
+    entry.chargeType ? str.fuelLog.charge[entry.chargeType] : null,
     consumption === null ? null : formatConsumption(consumption, entry.fuelType, locale),
   ].filter((part): part is string => part !== null && part !== '');
   return (

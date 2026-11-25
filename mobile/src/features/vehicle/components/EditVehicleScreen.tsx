@@ -3,10 +3,10 @@ import { useMemo } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import type { z } from 'zod';
 
-import { errorMessage } from '@/shared/api';
+import { useErrorMessage } from '@/shared/api';
 import { ActionBar, AppBar, ErrorState, Field, Screen, Skeleton, Text } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
 import { useBack } from '@/shared/navigation/useBack';
+import { useStrings } from '@/shared/i18n';
 
 import { useUpdateVehicle } from '../api/useUpdateVehicle';
 import { useVehicle } from '../api/useVehicles';
@@ -20,6 +20,8 @@ type FormInput = z.input<ReturnType<typeof vehicleFormSchema>>;
 type FieldName = 'make' | 'model' | 'year' | 'fuel';
 
 function EditForm({ vehicle }: { vehicle: VehicleResponse }) {
+  const s = useStrings();
+  const errorMessage = useErrorMessage();
   const update = useUpdateVehicle(vehicle.vin);
   const schema = useMemo(() => vehicleFormSchema(new Date()), []);
   const {
@@ -55,16 +57,16 @@ function EditForm({ vehicle }: { vehicle: VehicleResponse }) {
 
   const maxYear = new Date().getFullYear() + 1;
   const problem = (field: FieldName): string | undefined =>
-    errors[field] === undefined ? undefined : field === 'year' ? en.vehicleForm.invalidYear(maxYear) : en.vehicleForm.required;
+    errors[field] === undefined ? undefined : field === 'year' ? s.vehicleForm.invalidYear(maxYear) : s.vehicleForm.required;
 
   return (
     <Screen
       scroll
       header={<AppBar onBack={close} />}
-      footer={<ActionBar primary={{ title: en.vehicle.save, disabled: unchanged, loading: update.isPending, onPress: submit }} />}
+      footer={<ActionBar primary={{ title: s.vehicle.save, disabled: unchanged, loading: update.isPending, onPress: submit }} />}
     >
       <Text variant="display-xl" accessibilityRole="header">
-        {en.vehicle.editTitle}
+        {s.vehicle.editTitle}
       </Text>
       <ReadOnlyVin vin={vehicle.vin} />
       <Controller
@@ -72,7 +74,7 @@ function EditForm({ vehicle }: { vehicle: VehicleResponse }) {
         name="make"
         render={({ field }) => (
           <Field
-            label={en.vehicleForm.make}
+            label={s.vehicleForm.make}
             value={field.value}
             onChangeText={(text) => {
               edited();
@@ -89,7 +91,7 @@ function EditForm({ vehicle }: { vehicle: VehicleResponse }) {
         name="model"
         render={({ field }) => (
           <Field
-            label={en.vehicleForm.model}
+            label={s.vehicleForm.model}
             value={field.value}
             onChangeText={(text) => {
               edited();
@@ -106,7 +108,7 @@ function EditForm({ vehicle }: { vehicle: VehicleResponse }) {
         name="engine"
         render={({ field }) => (
           <Field
-            label={en.vehicleForm.engine}
+            label={s.vehicleForm.engine}
             value={field.value ?? ''}
             onChangeText={(text) => {
               edited();
@@ -122,7 +124,7 @@ function EditForm({ vehicle }: { vehicle: VehicleResponse }) {
         name="year"
         render={({ field }) => (
           <Field
-            label={en.vehicleForm.year}
+            label={s.vehicleForm.year}
             value={String(field.value ?? '')}
             onChangeText={(text) => {
               edited();
@@ -160,11 +162,12 @@ function EditForm({ vehicle }: { vehicle: VehicleResponse }) {
 
 /** The VIN identifies the car and cannot be edited: it is shown as text, not as a field. */
 function ReadOnlyVin({ vin }: { vin: string }) {
+  const s = useStrings();
   return (
     <>
       <Text variant="vin">{vin}</Text>
       <Text variant="caption" color="ink-muted">
-        {en.vehicle.vinReadOnly}
+        {s.vehicle.vinReadOnly}
       </Text>
     </>
   );

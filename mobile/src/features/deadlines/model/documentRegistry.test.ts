@@ -21,8 +21,8 @@ describe('document registry', () => {
   });
 
   it('labels every document', () => {
-    expect(DOCUMENT_CONFIG.ROVINIETA.label()).toBe('Rovinietă');
-    expect(DOCUMENT_CONFIG.FIRST_AID_KIT.label()).toBe('First-aid kit');
+    expect(DOCUMENT_CONFIG.ROVINIETA.label(en)).toBe('Rovinietă');
+    expect(DOCUMENT_CONFIG.FIRST_AID_KIT.label(en)).toBe('First-aid kit');
   });
 });
 

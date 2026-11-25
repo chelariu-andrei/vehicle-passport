@@ -1,5 +1,5 @@
 import type { components } from '@/shared/api/generated/schema';
-import { en } from '@/shared/i18n/en';
+import type { Strings } from '@/shared/i18n';
 
 import type { DocumentKind } from './documentRegistry';
 
@@ -47,7 +47,7 @@ function daysUntil(from: string, to: Date): number {
   return Math.round((Date.UTC(to.getFullYear(), to.getMonth(), to.getDate()) - Date.UTC(a.y, a.m - 1, a.d)) / DAY_MS);
 }
 
-function documentReminders(car: PlanCar, days: number[], now: Date): PlannedReminder[] {
+function documentReminders(car: PlanCar, days: number[], now: Date, s: Strings): PlannedReminder[] {
   const out: PlannedReminder[] = [];
   for (const it of car.items) {
     if (!REMINDED.has(it.status) || !it.validUntil) continue;
@@ -57,8 +57,8 @@ function documentReminders(car: PlanCar, days: number[], now: Date): PlannedRemi
       if (fireAt.getTime() <= now.getTime()) continue;
       out.push({
         fireAt,
-        title: en.deadlines.notification.title(it.kind, before),
-        body: en.deadlines.notification.body(car.carName),
+        title: s.deadlines.notification.title(it.kind, before),
+        body: s.deadlines.notification.body(car.carName),
         data: { vin: car.vin, kind: it.kind },
       });
     }
@@ -66,7 +66,7 @@ function documentReminders(car: PlanCar, days: number[], now: Date): PlannedRemi
   return out;
 }
 
-function tireReminders(car: PlanCar, now: Date): PlannedReminder[] {
+function tireReminders(car: PlanCar, now: Date, text: Strings): PlannedReminder[] {
   const out: PlannedReminder[] = [];
   for (const s of TIRE_SEASONS) {
     let fireAt = nineAm(now.getFullYear(), s.month, s.day);
@@ -77,8 +77,8 @@ function tireReminders(car: PlanCar, now: Date): PlannedReminder[] {
     }
     out.push({
       fireAt,
-      title: en.deadlines.notification.tireTitle(s.season),
-      body: en.deadlines.notification.tireBody(car.carName),
+      title: text.deadlines.notification.tireTitle(s.season),
+      body: text.deadlines.notification.tireBody(car.carName),
       data: { vin: car.vin, kind: s.kind },
     });
   }
@@ -89,13 +89,13 @@ function tireReminders(car: PlanCar, now: Date): PlannedReminder[] {
  * Every local notification to schedule, earliest first, capped at {@link REMINDER_CAP}. Pure: the caller cancels all
  * deadline notifications and schedules this list again, so a renewed document never keeps its old reminder.
  */
-export function reminderPlan(cars: PlanCar[], prefs: PlanPrefs, now: Date): PlannedReminder[] {
+export function reminderPlan(cars: PlanCar[], prefs: PlanPrefs, now: Date, strings: Strings): PlannedReminder[] {
   // The expiry day (0) is always included, under the same master switch.
   const days = [...new Set([...prefs.reminderDays, 0])].filter((d) => Number.isInteger(d) && d >= 0);
   const all: PlannedReminder[] = [];
   for (const car of cars) {
-    if (prefs.documentDeadlines) all.push(...documentReminders(car, days, now));
-    if (prefs.tireSeason) all.push(...tireReminders(car, now));
+    if (prefs.documentDeadlines) all.push(...documentReminders(car, days, now, strings));
+    if (prefs.tireSeason) all.push(...tireReminders(car, now, strings));
   }
   return all.sort((a, b) => a.fireAt.getTime() - b.fireAt.getTime()).slice(0, REMINDER_CAP);
 }

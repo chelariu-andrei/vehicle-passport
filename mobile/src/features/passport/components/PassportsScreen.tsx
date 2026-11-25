@@ -4,7 +4,7 @@ import { View } from 'react-native';
 import { CarSwitcher, useActiveCar, useVehicles } from '@/features/vehicle';
 import { useRefetchOnFocus } from '@/shared/api';
 import { ActionBar, AsyncList, EmptyState, Screen, Text, tokens } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
+import { useStrings } from '@/shared/i18n';
 
 import { usePassports } from '../api/usePassports';
 import type { PassportResponse } from '../model/display';
@@ -14,6 +14,7 @@ type Item = { kind: 'heading'; id: string } | { kind: 'passport'; id: string; pa
 
 /** The active car's passports, then those of cars no longer in the garage (still revocable). */
 export function PassportsScreen() {
+  const s = useStrings();
   const router = useRouter();
   const passports = usePassports();
   const vehicles = useVehicles();
@@ -50,7 +51,7 @@ export function PassportsScreen() {
             paddingHorizontal: tokens.space['space-4'],
           }}
         >
-          <CarSwitcher fallbackTitle={en.tabs.passports} />
+          <CarSwitcher fallbackTitle={s.tabs.passports} />
         </View>
       }
       footer={
@@ -58,7 +59,7 @@ export function PassportsScreen() {
           <View>
             <ActionBar
               primary={{
-                title: en.vehicle.createPassport,
+                title: s.vehicle.createPassport,
                 onPress: () => router.push(`/vehicles/${active.car.vin}/passports/new`),
               }}
             />
@@ -71,7 +72,7 @@ export function PassportsScreen() {
                 paddingTop: tokens.space['space-2'],
               }}
             >
-              {en.passport.createCaption}
+              {s.passport.createCaption}
             </Text>
           </View>
         ) : undefined
@@ -80,7 +81,7 @@ export function PassportsScreen() {
       <AsyncList
         header={
           <Text color="ink-muted" style={{ paddingBottom: tokens.space['space-3'] }}>
-            {en.passport.intro}
+            {s.passport.intro}
           </Text>
         }
         query={{
@@ -97,13 +98,13 @@ export function PassportsScreen() {
         renderItem={({ item }) =>
           item.kind === 'heading' ? (
             <Text variant="label" color="ink-muted" accessibilityRole="header">
-              {en.passport.formerCars}
+              {s.passport.formerCars}
             </Text>
           ) : (
             <PassportCard passport={item.passport} vehicles={vehicles.data ?? []} hero={item.passport.id === heroId} />
           )
         }
-        empty={<EmptyState icon="doc" title={en.passport.emptyTitle} body={en.passport.emptyBody} />}
+        empty={<EmptyState icon="doc" title={s.passport.emptyTitle} body={s.passport.emptyBody} />}
       />
     </Screen>
   );

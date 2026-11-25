@@ -1,11 +1,11 @@
 import { ConfirmSheet } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
+import { useStrings } from '@/shared/i18n';
 
 type Props = { visible: boolean; onAllow(): void; onNotNow(): void };
 
 /** The short explanation shown before the system prompt, so the phone never asks cold. */
 export function ReminderPermissionSheet({ visible, onAllow, onNotNow }: Props) {
-  const s = en.deadlines.permission;
+  const s = useStrings().deadlines.permission;
   return (
     <ConfirmSheet
       visible={visible}

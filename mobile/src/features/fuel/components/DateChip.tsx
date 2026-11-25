@@ -4,9 +4,8 @@ import { Modal, Platform, Pressable } from 'react-native';
 
 import { formatLocalDate } from '@/features/event';
 import { Icon, Text, tokens, useTheme } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
+import { useStrings } from '@/shared/i18n';
 
-const f = en.fuelLog.form;
 const CHIP_HEIGHT = 36;
 const CHIP_HIT = 44;
 
@@ -18,6 +17,8 @@ function localDate(iso: string): Date {
 
 /** The fill-up date as a chip in the header ("Today ▾"). It opens the system date picker, never past `maxDate`. */
 export function DateChip({ date, today, maxDate, onChange, onOpen }: { date: string; today: string; maxDate: string; onChange(date: string): void; onOpen(): void }) {
+  const str = useStrings();
+  const f = str.fuelLog.form;
   const { colors } = useTheme();
   const [open, setOpen] = useState(false);
   const shown = date === today ? f.today : date;
@@ -65,7 +66,7 @@ export function DateChip({ date, today, maxDate, onChange, onOpen }: { date: str
       {Platform.OS !== 'android' ? (
         <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
           <Pressable
-            accessibilityLabel={en.common.dismiss}
+            accessibilityLabel={str.common.dismiss}
             onPress={() => setOpen(false)}
             style={{ flex: 1, justifyContent: 'center', padding: tokens.space['space-4'], backgroundColor: colors.scrim }}
           >

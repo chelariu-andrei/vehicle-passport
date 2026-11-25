@@ -2,8 +2,7 @@ import { useState } from 'react';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
 
 import { Button, FilterChip, Icon, SelectSheet, Text, tokens, useTheme } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
-import { useStrings } from '@/shared/i18n';
+import { useStrings, useLocale, type Locale } from '@/shared/i18n';
 
 import { COMPONENT_CONFIG, COMPONENTS } from '../model/components';
 import { formatLocalDate } from '../model/eventForm';
@@ -14,20 +13,19 @@ import { DateField } from './DateField';
 
 type Sheet = 'type' | 'component' | 'period' | null;
 
-const TYPE_OPTIONS = EVENT_TYPES.map((value) => ({ value, label: EVENT_TYPE_CONFIG[value].label(), icon: EVENT_TYPE_CONFIG[value].icon }));
-const COMPONENT_OPTIONS = COMPONENTS.map((value) => ({ value, label: COMPONENT_CONFIG[value].label(), icon: COMPONENT_CONFIG[value].icon }));
 
 /** The Period chip's badge: the range of a period chosen here. A year chip's period shows on the year chip instead. */
-function periodBadge(f: TimelineFilters, t: ReturnType<typeof useStrings>['timeline']): string | undefined {
+function periodBadge(f: TimelineFilters, t: ReturnType<typeof useStrings>['timeline'], locale: Locale): string | undefined {
   if (f.year !== null) return undefined;
-  if (f.from !== null && f.to !== null) return t.range(formatDate(f.from), formatDate(f.to));
-  if (f.from !== null) return t.since(formatDate(f.from));
-  if (f.to !== null) return t.until(formatDate(f.to));
+  if (f.from !== null && f.to !== null) return t.range(formatDate(f.from, locale), formatDate(f.to, locale));
+  if (f.from !== null) return t.since(formatDate(f.from, locale));
+  if (f.to !== null) return t.until(formatDate(f.to, locale));
   return undefined;
 }
 
 /** Presets and a custom from/to. Choosing applies at once and closes; the custom period applies with its button. */
 function PeriodSheet({ visible, filters, onChange, onClose }: { visible: boolean; filters: TimelineFilters; onChange: (f: TimelineFilters) => void; onClose: () => void }) {
+  const s = useStrings();
   const { colors, scheme } = useTheme();
   const t = useStrings().timeline;
   const [from, setFrom] = useState(filters.year === null ? (filters.from ?? '') : '');
@@ -41,7 +39,7 @@ function PeriodSheet({ visible, filters, onChange, onClose }: { visible: boolean
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: colors.scrim }}>
-        <Pressable accessibilityLabel={en.common.dismiss} style={{ flex: 1 }} onPress={onClose} />
+        <Pressable accessibilityLabel={s.common.dismiss} style={{ flex: 1 }} onPress={onClose} />
         <View
           accessibilityViewIsModal
           style={{
@@ -70,7 +68,7 @@ function PeriodSheet({ visible, filters, onChange, onClose }: { visible: boolean
             </Text>
             <DateField
               label={t.from}
-              accessibilityLabel={en.event.chooseDateFor(t.from, from)}
+              accessibilityLabel={s.event.chooseDateFor(t.from, from)}
               testID="timeline-period-from"
               value={from}
               maxDate={today}
@@ -79,13 +77,13 @@ function PeriodSheet({ visible, filters, onChange, onClose }: { visible: boolean
             />
             <DateField
               label={t.to}
-              accessibilityLabel={en.event.chooseDateFor(t.to, to)}
+              accessibilityLabel={s.event.chooseDateFor(t.to, to)}
               testID="timeline-period-to"
               value={to}
               maxDate={today}
               onChange={setTo}
               onClear={() => setTo('')}
-              error={inverted ? en.event.invalidPeriod : undefined}
+              error={inverted ? s.event.invalidPeriod : undefined}
             />
             <Button
               title={t.apply}
@@ -93,7 +91,7 @@ function PeriodSheet({ visible, filters, onChange, onClose }: { visible: boolean
               onPress={() => apply({ from: from === '' ? null : from, to: to === '' ? null : to })}
             />
           </ScrollView>
-          <Button kind="quiet" title={en.common.done} onPress={onClose} />
+          <Button kind="quiet" title={s.common.done} onPress={onClose} />
         </View>
       </View>
     </Modal>
@@ -102,10 +100,14 @@ function PeriodSheet({ visible, filters, onChange, onClose }: { visible: boolean
 
 /** Type, Component and Period chips, each opening its sheet, and "Clear" while anything is on. Active chips carry a count or the range. */
 export function FilterBar({ filters, onChange }: { filters: TimelineFilters; onChange: (f: TimelineFilters) => void }) {
-  const t = useStrings().timeline;
+  const s = useStrings();
+  const { locale } = useLocale();
+  const t = s.timeline;
+  const typeOptions = EVENT_TYPES.map((value) => ({ value, label: EVENT_TYPE_CONFIG[value].label(s), icon: EVENT_TYPE_CONFIG[value].icon }));
+  const componentOptions = COMPONENTS.map((value) => ({ value, label: COMPONENT_CONFIG[value].label(s), icon: COMPONENT_CONFIG[value].icon }));
   const [sheet, setSheet] = useState<Sheet>(null);
   const close = () => setSheet(null);
-  const period = periodBadge(filters, t);
+  const period = periodBadge(filters, t, locale);
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: tokens.space['space-2'] }}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ gap: tokens.space['space-2'], paddingVertical: tokens.space['space-1'] }}>
@@ -140,7 +142,7 @@ export function FilterBar({ filters, onChange }: { filters: TimelineFilters; onC
       <SelectSheet
         visible={sheet === 'type'}
         title={t.type}
-        options={TYPE_OPTIONS}
+        options={typeOptions}
         selected={filters.types}
         multiple
         onChange={(types) => onChange({ ...filters, types })}
@@ -149,7 +151,7 @@ export function FilterBar({ filters, onChange }: { filters: TimelineFilters; onC
       <SelectSheet
         visible={sheet === 'component'}
         title={t.component}
-        options={COMPONENT_OPTIONS}
+        options={componentOptions}
         selected={filters.components}
         multiple
         onChange={(components) => onChange({ ...filters, components })}

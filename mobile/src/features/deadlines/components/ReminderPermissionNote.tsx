@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { AppState, Linking, View } from 'react-native';
 
 import { Button, Text, tokens } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
+import { useStrings } from '@/shared/i18n';
 
 import { readPermission, reminderPrompt, requestPermission, type PermissionState } from '../notifications/permission';
 
@@ -21,7 +21,7 @@ export function ReminderPermissionNote() {
       sub.remove();
     };
   }, []);
-  const s = en.deadlines.permission;
+  const s = useStrings().deadlines.permission;
   // "Not now" leaves the system permission undecided and the phone has no settings entry yet: offer the prompt again here.
   if (state === 'undetermined' && explained) {
     const allow = async () => setState(await requestPermission());

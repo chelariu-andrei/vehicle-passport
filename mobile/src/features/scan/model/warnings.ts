@@ -1,5 +1,5 @@
 import type { components } from '@/shared/api/generated/schema';
-import { en } from '@/shared/i18n/en';
+import type { Strings } from '@/shared/i18n';
 
 export type ScanWarning = components['schemas']['ScanWarning'];
 export type WarnedField = 'date' | 'odometerKm';
@@ -10,7 +10,7 @@ const FIELD_OF: Record<string, WarnedField> = { ODOMETER_INCONSISTENT: 'odometer
 export const warningField = (w: ScanWarning): WarnedField | undefined => FIELD_OF[w.code];
 
 /** Catalog copy for the codes we know (P8); the server's message for any new one. */
-export function warningText(w: ScanWarning): string {
-  const known = (en.scans.review.warnings as Record<string, string | undefined>)[w.code];
+export function warningText(w: ScanWarning, s: Strings): string {
+  const known = (s.scans.review.warnings as Record<string, string | undefined>)[w.code];
   return known ?? w.message;
 }

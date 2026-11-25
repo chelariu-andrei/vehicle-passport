@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
 
 import { ConfirmSheet } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
+import { useStrings } from '@/shared/i18n';
 
 const DISMISS_FALLBACK_MS = 350;
 
@@ -17,6 +17,7 @@ type Props = {
 
 /** "Keep this draft?" Tapping outside or the system Back only closes it: nothing is lost by accident. */
 export function DraftSheet({ visible, onKeep, onDiscard, onClose }: Props) {
+  const s = useStrings();
   const pending = useRef<(() => void) | null>(null);
   const runPending = () => {
     const action = pending.current;
@@ -43,10 +44,10 @@ export function DraftSheet({ visible, onKeep, onDiscard, onClose }: Props) {
   return (
     <ConfirmSheet
       visible={visible}
-      title={en.journey.draftTitle}
-      body={en.journey.draftBody}
-      confirmLabel={en.journey.keepDraft}
-      dismissLabel={en.common.discard}
+      title={s.journey.draftTitle}
+      body={s.journey.draftBody}
+      confirmLabel={s.journey.keepDraft}
+      dismissLabel={s.common.discard}
       onConfirm={() => choose(onKeep)}
       onCancel={() => choose(onDiscard)}
       onClose={onClose}

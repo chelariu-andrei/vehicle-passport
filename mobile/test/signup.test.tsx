@@ -13,7 +13,7 @@ async function submitSignUp(email: string) {
   await fireEvent.changeText(await screen.findByLabelText(en.auth.displayName), 'Ana');
   await fireEvent.changeText(await screen.findByLabelText(en.auth.email), email);
   await fireEvent.changeText(screen.getByLabelText(en.auth.password), PASSWORD);
-  await fireEvent.press(screen.getByRole('checkbox', { name: new RegExp(en.auth.termsLabel) }));
+  await fireEvent.press(screen.getByRole('checkbox', { name: /^I accept the/ }));
   await fireEvent.press(screen.getByRole('button', { name: en.auth.signUpAction }));
 }
 

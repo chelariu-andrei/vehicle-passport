@@ -2,15 +2,16 @@ import { useRouter } from 'expo-router';
 import { View, useWindowDimensions } from 'react-native';
 
 import { ActionBar, AppBar, Screen, Text, tokens } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
 import { goToGarage } from '@/shared/navigation/goToGarage';
 import { CarViewer } from '@/shared/viewer';
 import type { Look } from '@/shared/viewer';
+import { useStrings } from '@/shared/i18n';
 
 const STAGE_SHARE = 0.3;
 
 /** The last screen: the car is in the garage, and the Car tab shows it next. */
 export function JourneyDone({ vin, name, look }: { vin: string; name: string; look: Look }) {
+  const s = useStrings();
   const router = useRouter();
   const { height } = useWindowDimensions();
   return (
@@ -19,8 +20,8 @@ export function JourneyDone({ vin, name, look }: { vin: string; name: string; lo
       header={<AppBar />}
       footer={
         <ActionBar
-          primary={{ title: en.look.seeCar, onPress: () => router.replace(`/vehicles/${vin}`) }}
-          quiet={{ title: en.journey.later, onPress: goToGarage }}
+          primary={{ title: s.look.seeCar, onPress: () => router.replace(`/vehicles/${vin}`) }}
+          quiet={{ title: s.journey.later, onPress: goToGarage }}
         />
       }
     >
@@ -28,9 +29,9 @@ export function JourneyDone({ vin, name, look }: { vin: string; name: string; lo
         <CarViewer look={look} view="front" active />
       </View>
       <Text variant="title" accessibilityRole="header">
-        {en.look.doneTitle(name)}
+        {s.look.doneTitle(name)}
       </Text>
-      <Text color="ink-muted">{en.look.doneBody}</Text>
+      <Text color="ink-muted">{s.look.doneBody}</Text>
     </Screen>
   );
 }

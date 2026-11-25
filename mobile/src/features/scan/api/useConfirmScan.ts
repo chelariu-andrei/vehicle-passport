@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, qk, unwrap } from '@/shared/api';
 import { useSession } from '@/shared/auth/session';
 import { toast } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
+import { useStrings } from '@/shared/i18n';
 
 import type { ConfirmScanRequest } from '../model/confirmRequest';
 import { scanJobStore } from '../model/scanJobStore';
@@ -14,13 +14,14 @@ import { LOCAL_SCANS } from './uploadScans';
  * it a second time when it next polls.
  */
 export function useConfirmScan(jobId: string, vin: string | undefined) {
+  const s = useStrings();
   const queryClient = useQueryClient();
   const { userId } = useSession();
   return useMutation({
     mutationFn: async (body: ConfirmScanRequest) =>
       unwrap(await api.POST('/scans/{jobId}/confirm', { params: { path: { jobId } }, body })),
     onSuccess: async () => {
-      toast(en.scans.addedToHistory);
+      toast(s.scans.addedToHistory);
       if (userId !== null) await scanJobStore.remove(userId, jobId);
       await queryClient.invalidateQueries({ queryKey: [LOCAL_SCANS] });
       void queryClient.invalidateQueries({ queryKey: vin ? qk.timeline(vin) : ['timeline'] });

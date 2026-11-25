@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Modal, Platform, Pressable, View } from 'react-native';
 
 import { Text, tokens, useTheme } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
+import { useStrings } from '@/shared/i18n';
 
 import { formatLocalDate } from '../model/eventForm';
 
@@ -15,7 +15,7 @@ function localDate(iso: string): Date {
 
 /**
  * The system date picker. With `maxDate` it cannot go past it (the event date: the latest day the server accepts); without,
- * any day may be picked (validity dates lie ahead). An empty `value` shows `en.event.dateNotSet` and opens on today;
+ * any day may be picked (validity dates lie ahead). An empty `value` shows the "choose a date" text and opens on today;
  * with `onClear` a chosen date can be taken back.
  */
 export function DateField({
@@ -37,6 +37,7 @@ export function DateField({
   onClear?(): void;
   error?: string;
 }) {
+  const s = useStrings();
   const { colors } = useTheme();
   const [open, setOpen] = useState(false);
   const shown = value === '' ? formatLocalDate(new Date()) : value;
@@ -79,24 +80,24 @@ export function DateField({
           }}
         >
           <Text variant="body-lg" color={value === '' ? 'ink-muted' : 'ink'}>
-            {value === '' ? en.event.dateNotSet : value}
+            {value === '' ? s.event.dateNotSet : value}
           </Text>
         </Pressable>
         {onClear && value !== '' ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={en.event.clearDate(label)}
+            accessibilityLabel={s.event.clearDate(label)}
             onPress={onClear}
             style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
           >
-            <Text variant="title">{en.event.documents.removeMark}</Text>
+            <Text variant="title">{s.event.documents.removeMark}</Text>
           </Pressable>
         ) : null}
       </View>
       {Platform.OS !== 'android' ? (
         <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
           <Pressable
-            accessibilityLabel={en.common.dismiss}
+            accessibilityLabel={s.common.dismiss}
             onPress={() => setOpen(false)}
             style={{ flex: 1, justifyContent: 'center', padding: tokens.space['space-4'], backgroundColor: 'rgba(0,0,0,0.45)' }}
           >

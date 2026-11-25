@@ -1,14 +1,15 @@
 import { Field } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
 import { normalisePlate } from '@/shared/viewer';
+import { useStrings } from '@/shared/i18n';
 
 import type { PanelProps } from './types';
 
 export function PlatePanel({ look, onChange }: PanelProps) {
+  const s = useStrings();
   return (
     <Field
-      label={en.look.plate}
-      helper={en.look.plateHelper}
+      label={s.look.plate}
+      helper={s.look.plateHelper}
       value={look.plate}
       autoCapitalize="characters"
       autoCorrect={false}

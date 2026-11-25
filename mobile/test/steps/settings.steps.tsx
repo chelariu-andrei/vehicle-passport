@@ -47,7 +47,7 @@ defineFeature(feature, (test) => {
       await fireEvent.press(screen.getByRole('button', { name: en.account.language }));
       await fireEvent.press(await screen.findByRole('radio', { name: en.settings.language.ro }));
       await waitFor(() => expect(fake.state.account.settings.language).toBe('ro'));
-      await fireEvent.press(screen.getByRole('button', { name: en.common.back }));
+      await fireEvent.press(screen.getByRole('button', { name: ro.common!.back! }));
     });
     then('the Account tab is in Romanian', async () => {
       expect(await screen.findByRole('button', { name: ro.account!.signOut! })).toBeTruthy();

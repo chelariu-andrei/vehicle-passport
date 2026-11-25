@@ -2,11 +2,10 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { Icon, Text, tokens, useTheme } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
+import { useStrings } from '@/shared/i18n';
 
 import type { AmountField } from '../model/fuelForm';
 
-const f = en.fuelLog.form;
 /** The amount on the receipt: the board's 52 pt, and 40 pt on short windows (spec 4.12). */
 const AMOUNT = { fontSize: 52, lineHeight: 58 };
 const AMOUNT_COMPACT = { fontSize: 40, lineHeight: 46 };
@@ -88,6 +87,8 @@ function Tile({
   active: boolean;
   onPick(field: AmountField): void;
 }) {
+  const str = useStrings();
+  const f = str.fuelLog.form;
   const empty = value === '';
   return (
     <Pressable
@@ -224,6 +225,8 @@ function DashedRule() {
  * which shows dashed and "Worked out for you". Each amount opens the number pad.
  */
 export function ReceiptCard({ shown, computed, active, currency, isElectric, fuelName, onSwitchFuel, onPick, compact }: Props) {
+  const str = useStrings();
+  const f = str.fuelLog.form;
   const { colors, scheme } = useTheme();
   const total = shown.total;
   let fuel: ReactNode = (

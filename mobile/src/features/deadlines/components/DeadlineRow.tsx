@@ -2,7 +2,7 @@ import { Pressable, View } from 'react-native';
 
 import { formatDate } from '@/features/event';
 import { Icon, StatusPill, Text, tokens, useTheme, type IconName, type StatusTone } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
+import { useLocale, useStrings, type Locale, type Strings } from '@/shared/i18n';
 
 import type { DeadlineItem } from '../api/useDeadlines';
 import { DOCUMENT_CONFIG } from '../model/documentRegistry';
@@ -16,12 +16,12 @@ const PILL: Record<DeadlineItem['status'], { tone: StatusTone; icon?: IconName; 
 };
 
 /** The line under the document name. */
-export function detailLine(item: DeadlineItem): string {
-  const s = en.deadlines;
+export function detailLine(item: DeadlineItem, strings: Strings, locale: Locale): string {
+  const s = strings.deadlines;
   switch (item.status) {
     case 'VALID':
     case 'EXPIRING':
-      return item.validUntil && item.daysLeft !== null ? s.until(formatDate(item.validUntil), item.daysLeft) : '';
+      return item.validUntil && item.daysLeft !== null ? s.until(formatDate(item.validUntil, locale), item.daysLeft) : '';
     case 'EXPIRED':
       return item.daysLeft !== null ? s.expiredAgo(Math.abs(item.daysLeft)) : s.status.EXPIRED;
     case 'UNKNOWN':
@@ -33,15 +33,17 @@ export function detailLine(item: DeadlineItem): string {
 
 export function DeadlineRow({ item, onPress }: { item: DeadlineItem; onPress: () => void }) {
   const { colors } = useTheme();
+  const strings = useStrings();
+  const { locale } = useLocale();
   const config = DOCUMENT_CONFIG[item.kind];
   const look = PILL[item.status];
-  const word = en.deadlines.status[item.status];
-  const detail = detailLine(item);
+  const word = strings.deadlines.status[item.status];
+  const detail = detailLine(item, strings, locale);
   return (
     <Pressable
       testID={`deadline-row-${item.kind}`}
       accessibilityRole="button"
-      accessibilityLabel={`${config.label()}, ${word}, ${detail}`}
+      accessibilityLabel={`${config.label(strings)}, ${word}, ${detail}`}
       onPress={onPress}
       style={({ pressed }) => ({
         minHeight: 64,
@@ -55,7 +57,7 @@ export function DeadlineRow({ item, onPress }: { item: DeadlineItem; onPress: ()
     >
       <Icon name={config.icon} />
       <View style={{ flex: 1, gap: tokens.space['space-1'] }}>
-        <Text>{config.label()}</Text>
+        <Text>{config.label(strings)}</Text>
         <Text variant="caption" color="ink-muted">
           {detail}
         </Text>

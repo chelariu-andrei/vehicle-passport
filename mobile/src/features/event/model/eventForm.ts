@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import type { components } from '@/shared/api/generated/schema';
-import { en } from '@/shared/i18n/en';
+import type { Strings } from '@/shared/i18n';
 
 import { COMPONENTS } from './components';
 import type { Component } from './components';
@@ -129,7 +129,8 @@ const structure = z.object({
  * The rules of one type, read from its registry entry: which boxes count, which are required, and what the
  * contract gets. Every problem is reported in one pass, at the box that holds it. `maxDate` is `maxEventDate(now)`.
  */
-export function eventFormSchema(type: EventType, maxDate: string): z.ZodType<EventForm, EventFormInput> {
+export function eventFormSchema(type: EventType, maxDate: string, strings: Strings): z.ZodType<EventForm, EventFormInput> {
+  const messages = strings.event;
   const config = eventTypeConfig(type);
   return structure.transform((v, ctx): EventForm => {
     let valid = true;
@@ -139,24 +140,24 @@ export function eventFormSchema(type: EventType, maxDate: string): z.ZodType<Eve
     };
 
     const date = v.date.trim();
-    if (!isDate(date) || date > maxDate) refuse(['date'], en.event.invalidDate);
+    if (!isDate(date) || date > maxDate) refuse(['date'], messages.invalidDate);
 
     const km = v.odometerKm.trim();
     let odometerKm: number | null = null;
     if (km === '' && config.odometer === 'optional') odometerKm = null;
-    else if (!KM.test(km)) refuse(['odometerKm'], en.event.invalidOdometer);
+    else if (!KM.test(km)) refuse(['odometerKm'], messages.invalidOdometer);
     else odometerKm = Number(km);
 
     const amount = parseMoney(v.costAmount);
-    if (amount === null) refuse(['costAmount'], en.event.invalidCost);
+    if (amount === null) refuse(['costAmount'], messages.invalidCost);
     const currency = v.currency.trim().toUpperCase();
-    if (!CURRENCY.test(currency)) refuse(['currency'], en.event.invalidCurrency);
-    if (v.notes.length > 2000) refuse(['notes'], en.event.notesTooLong);
+    if (!CURRENCY.test(currency)) refuse(['currency'], messages.invalidCurrency);
+    if (v.notes.length > 2000) refuse(['notes'], messages.notesTooLong);
 
     let customLabel: string | null = null;
     if (config.customLabel) {
       customLabel = v.customLabel.trim();
-      if (customLabel === '' || customLabel.length > 60) refuse(['customLabel'], en.event.invalidLabel);
+      if (customLabel === '' || customLabel.length > 60) refuse(['customLabel'], messages.invalidLabel);
     }
 
     const from = v.validFrom.trim();
@@ -167,11 +168,11 @@ export function eventFormSchema(type: EventType, maxDate: string): z.ZodType<Eve
     const usesUntil = config.validity === 'untilOptional' || config.validity === 'untilRequired' || config.validity === 'range';
     if (usesFrom) {
       if (isDate(from)) validFrom = from;
-      else refuse(['validFrom'], en.event.invalidValidFrom);
+      else refuse(['validFrom'], messages.invalidValidFrom);
     }
     if (usesUntil && !(until === '' && config.validity === 'untilOptional')) {
-      if (!isDate(until)) refuse(['validUntil'], en.event.invalidValidUntil);
-      else if (validFrom !== null && until < validFrom) refuse(['validUntil'], en.event.invalidPeriod);
+      if (!isDate(until)) refuse(['validUntil'], messages.invalidValidUntil);
+      else if (validFrom !== null && until < validFrom) refuse(['validUntil'], messages.invalidPeriod);
       else validUntil = until;
     }
 
@@ -181,8 +182,8 @@ export function eventFormSchema(type: EventType, maxDate: string): z.ZodType<Eve
       case 'INSURANCE': {
         const insurer = d.insurer.trim();
         const policy = d.policyNumber.trim();
-        if (insurer === '' || insurer.length > 100) refuse(['details', 'insurer'], en.event.invalidInsurer);
-        if (policy.length > 60) refuse(['details', 'policyNumber'], en.event.policyNumberTooLong);
+        if (insurer === '' || insurer.length > 100) refuse(['details', 'insurer'], messages.invalidInsurer);
+        if (policy.length > 60) refuse(['details', 'policyNumber'], messages.policyNumberTooLong);
         details = { kind: 'INSURANCE', coverage: d.coverage, insurer, policyNumber: policy === '' ? null : policy };
         break;
       }
@@ -191,12 +192,12 @@ export function eventFormSchema(type: EventType, maxDate: string): z.ZodType<Eve
         break;
       case 'ITP': {
         const station = d.station.trim();
-        if (station.length > 100) refuse(['details', 'station'], en.event.stationTooLong);
+        if (station.length > 100) refuse(['details', 'station'], messages.stationTooLong);
         if (station !== '' || d.result !== '') details = { kind: 'ITP', station: station === '' ? null : station, result: d.result === '' ? null : d.result };
         break;
       }
       case 'SAFETY_EQUIPMENT':
-        if (d.item === '') refuse(['details', 'item'], en.event.invalidItem);
+        if (d.item === '') refuse(['details', 'item'], messages.invalidItem);
         else details = { kind: 'SAFETY_EQUIPMENT', item: d.item };
         break;
       case null:
@@ -208,10 +209,10 @@ export function eventFormSchema(type: EventType, maxDate: string): z.ZodType<Eve
       const label = row.label.trim();
       const value = row.value.trim();
       if (label === '' && value === '') return;
-      if (label === '' || value === '' || label.length > 40 || value.length > 200) refuse(['customFields', index], en.event.invalidCustomFields);
+      if (label === '' || value === '' || label.length > 40 || value.length > 200) refuse(['customFields', index], messages.invalidCustomFields);
       else customFields.push({ label, value });
     });
-    if (customFields.length > MAX_CUSTOM_FIELDS) refuse(['customFields'], en.event.tooManyCustomFields);
+    if (customFields.length > MAX_CUSTOM_FIELDS) refuse(['customFields'], messages.tooManyCustomFields);
 
     if (!valid) return z.NEVER;
     return {

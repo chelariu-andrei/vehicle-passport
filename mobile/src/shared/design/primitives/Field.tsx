@@ -10,7 +10,6 @@ import {
 } from "react-native";
 
 import { useStrings } from "@/shared/i18n";
-import { en } from "@/shared/i18n/en";
 
 import { useTheme } from "../theme";
 import { tokens } from "../tokens.generated";
@@ -55,7 +54,7 @@ export function Field({ label, error, helper, mono = false, ...input }: Props) {
           >
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={en.common.keyboardDone}
+              accessibilityLabel={s.common.keyboardDone}
               onPress={Keyboard.dismiss}
               style={{
                 minHeight: MIN_TOUCH,
@@ -64,7 +63,7 @@ export function Field({ label, error, helper, mono = false, ...input }: Props) {
               }}
             >
               <Text variant="label" color="brand">
-                {en.common.keyboardDone}
+                {s.common.keyboardDone}
               </Text>
             </Pressable>
           </View>

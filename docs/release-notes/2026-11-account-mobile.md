@@ -23,4 +23,4 @@ Branch `feat/account-mobile`. Status: implemented and passing `npm run check` (t
 - The pending-consent flag for email sign-up is a single slot: a second sign-up on the same device before confirmation overwrites the first.
 - `mobile/app.json` carries a placeholder Google `iosUrlScheme` that must be replaced before an iOS build.
 - `infra/supabase/config.toml` now allow-lists `vehiclepassport://reset-password` for the local stack; a hosted project needs the same entry added by hand.
-- Romanian covers the migrated screens only (Account, Profile, Consent gate, Legal, Auth, Settings, Security, Support, Delete account, Privacy choices). Vehicle, scan, passport and event screens, server error messages and default error texts stay in English.
+- Romanian now covers every screen of the app, including vehicle, event, fuel, scan, passport and deadline screens, error messages and the reminder notifications written on the phone. Dates, numbers and counts follow the language. Text the server writes itself (the PDF export) is not translated.

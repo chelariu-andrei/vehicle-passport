@@ -18,7 +18,7 @@ const feature = loadFeature('../../features/consent.feature', { loadRelativePath
 
 const inertTabs = { '(tabs)/index': () => null, '(tabs)/scans': () => null, '(tabs)/passports': () => null, '(tabs)/history': () => null };
 const acceptButton = () => screen.getByRole('button', { name: en.consent.accept });
-const termsBox = () => screen.getByRole('checkbox', { name: new RegExp(en.auth.termsLabel) });
+const termsBox = () => screen.getByRole('checkbox', { name: /^I accept the/ });
 const marketing = () => screen.getByRole('switch', { name: en.consent.marketing });
 const analytics = () => screen.getByRole('switch', { name: en.consent.analytics });
 const seeGate = async () => {
@@ -71,7 +71,7 @@ defineFeature(feature, (test) => {
     await fireEvent.changeText(await screen.findByLabelText(en.auth.displayName), 'Ana');
     await fireEvent.changeText(await screen.findByLabelText(en.auth.email), email);
     await fireEvent.changeText(screen.getByLabelText(en.auth.password), PASSWORD);
-    await fireEvent.press(screen.getByRole('checkbox', { name: new RegExp(en.auth.termsLabel) }));
+    await fireEvent.press(screen.getByRole('checkbox', { name: /^I accept the/ }));
     await fireEvent.press(screen.getByRole('button', { name: en.auth.signUpAction }));
   };
   const nothingRecordedAndFlagGone = async () => {

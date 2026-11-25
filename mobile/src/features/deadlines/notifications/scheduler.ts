@@ -1,8 +1,6 @@
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
-import { en } from '@/shared/i18n/en';
-
 import type { PlannedReminder } from '../model/reminderPlan';
 
 /** The slice of `expo-notifications` the scheduler uses, so tests can pass their own. */
@@ -13,10 +11,10 @@ export type NotificationsModule = Pick<
 
 export const CHANNEL_ID = 'deadlines';
 
-async function ensureChannel(mod: NotificationsModule): Promise<void> {
+async function ensureChannel(mod: NotificationsModule, channelName: string): Promise<void> {
   if (Platform.OS !== 'android') return;
   await mod.setNotificationChannelAsync(CHANNEL_ID, {
-    name: en.deadlines.title,
+    name: channelName,
     // The package re-exports this enum through `export *`, which the namespace rule cannot follow.
     // eslint-disable-next-line import/namespace
     importance: Notifications.AndroidImportance.DEFAULT,
@@ -28,10 +26,10 @@ async function ensureChannel(mod: NotificationsModule): Promise<void> {
  * scheduled notifications, so cancelling all is what lets a renewed or deleted document drop its reminder. One reminder that
  * cannot be scheduled never stops the rest.
  */
-export async function applyPlan(plan: PlannedReminder[], mod: NotificationsModule = Notifications): Promise<void> {
+export async function applyPlan(plan: PlannedReminder[], channelName: string, mod: NotificationsModule = Notifications): Promise<void> {
   await mod.cancelAllScheduledNotificationsAsync();
   if (plan.length === 0) return;
-  await ensureChannel(mod);
+  await ensureChannel(mod, channelName);
   for (const r of plan) {
     try {
       await mod.scheduleNotificationAsync({
