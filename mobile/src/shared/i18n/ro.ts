@@ -15,6 +15,13 @@ export const ro: DeepPartial<Widen<typeof en>> = {
   common: {
     dismiss: 'Închide',
     done: 'Gata',
+    keyboardDone: 'Gata',
+    discard: 'Renunță',
+    retry: 'Încearcă din nou',
+    loading: 'Se încarcă',
+    back: 'Înapoi',
+    errorTitle: 'Ceva nu a mers bine',
+    errorBody: 'Verifică conexiunea și încearcă din nou.',
   },
   event: {
     type: {
@@ -143,6 +150,7 @@ export const ro: DeepPartial<Widen<typeof en>> = {
     loadMoreFailed: 'Nu am putut încărca mai multe evenimente',
   },
   tabs: {
+    history: 'Istoric',
     car: 'Mașină',
     scans: 'Scanări',
     passports: 'Pașapoarte',
@@ -165,11 +173,10 @@ export const ro: DeepPartial<Widen<typeof en>> = {
     continueWithApple: 'Continuă cu Apple',
     continueWithGoogle: 'Continuă cu Google',
     orWithEmail: 'sau folosește e-mailul',
-    termsLabel: 'Accept',
+    termsSentence: 'Accept {terms} și {privacy}',
     terms: 'Termenii',
     privacy: 'Politica de confidențialitate',
-    and: 'și',
-    continueCaption: 'Continuând, accepți',
+    continueSentence: 'Continuând, accepți {terms} și {privacy}',
     showPassword: 'Arată parola',
     hidePassword: 'Ascunde parola',
     forgotPassword: 'Ai uitat parola?',
@@ -292,6 +299,8 @@ export const ro: DeepPartial<Widen<typeof en>> = {
       documentDeadlines: 'Termene ale documentelor',
       reminderLabel: 'Amintește-mi înainte de termen',
       reminder: { 30: '30 de zile', 7: '7 zile', 1: '1 zi' },
+      tireSeason: 'Memento-uri pentru sezonul anvelopelor',
+      tireSeasonCaption: 'Anvelope de iarnă pe 15 octombrie, anvelope de vară pe 1 aprilie',
       activityGroup: 'Activitate',
       activityScans: 'Rezultatele scanărilor',
       activityPassportViews: 'Vizualizări ale pașaportului',
@@ -302,6 +311,8 @@ export const ro: DeepPartial<Widen<typeof en>> = {
     language: {
       title: 'Limbă',
       system: 'Folosește limba dispozitivului',
+      ro: 'Română',
+      en: 'English',
     },
     appearance: {
       title: 'Aspect',
@@ -351,6 +362,7 @@ export const ro: DeepPartial<Widen<typeof en>> = {
     question: 'O întrebare',
     message: 'Mesaj',
     placeholder: 'Descrie ce s-a întâmplat sau ce ai nevoie.',
+    counter: (used: number, max: number) => `${used} / ${max}`,
     diagnostics: 'Include datele de diagnosticare',
     diagnosticsHelper: 'Dezactivat implicit. Când e activat, aceste detalii sunt trimise împreună cu mesajul:',
     diagnosticsFields: {

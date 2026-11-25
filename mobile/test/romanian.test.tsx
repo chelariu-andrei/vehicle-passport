@@ -31,7 +31,7 @@ test('sign-in is in Romanian, its validation and server errors too', async () =>
 test('sign-up and the password reset screens are in Romanian', async () => {
   await openApp('/sign-up', { as: null });
   expect(await screen.findByText(ro.auth!.signUpTitle!)).toBeTruthy();
-  expect(screen.getByRole('checkbox', { name: `${ro.auth!.termsLabel} ${ro.auth!.terms} ${ro.auth!.and} ${ro.auth!.privacy}` })).toBeTruthy();
+  expect(screen.getByRole('checkbox', { name: `Accept ${ro.auth!.terms} și ${ro.auth!.privacy}` })).toBeTruthy();
 });
 
 test('forgot password is in Romanian', async () => {

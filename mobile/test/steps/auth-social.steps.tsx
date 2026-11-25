@@ -32,7 +32,7 @@ async function typeCredentials(email: string, password: string) {
 async function fillSignUp(email: string, accept: boolean) {
   await fireEvent.changeText(await screen.findByLabelText(en.auth.displayName), 'Ana');
   await typeCredentials(email, PASSWORD);
-  if (accept) await fireEvent.press(screen.getByRole('checkbox', { name: new RegExp(en.auth.termsLabel) }));
+  if (accept) await fireEvent.press(screen.getByRole('checkbox', { name: /^I accept the/ }));
 }
 
 defineFeature(feature, (test) => {
@@ -121,7 +121,7 @@ defineFeature(feature, (test) => {
       expect(screen.getByRole('button', { name: en.auth.signUpAction })).toBeDisabled();
     });
     and('ticking the terms enables it', async () => {
-      await fireEvent.press(screen.getByRole('checkbox', { name: new RegExp(en.auth.termsLabel) }));
+      await fireEvent.press(screen.getByRole('checkbox', { name: /^I accept the/ }));
       expect(screen.getByRole('button', { name: en.auth.signUpAction })).toBeEnabled();
     });
   });
