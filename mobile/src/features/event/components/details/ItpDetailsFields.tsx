@@ -2,7 +2,7 @@ import { View } from 'react-native';
 
 import type { components } from '@/shared/api/generated/schema';
 import { Field, tokens } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
+import { useStrings } from '@/shared/i18n';
 
 import { Chip, ChipGroup } from './Chip';
 
@@ -24,14 +24,15 @@ export function ItpDetailsFields({
   station?: string;
   onStation?(station: string): void;
 }) {
+  const s = useStrings();
   return (
     <View style={{ gap: tokens.space['space-4'] }}>
-      <ChipGroup label={en.event.itpResult} role="radiogroup">
+      <ChipGroup label={s.event.itpResult} role="radiogroup">
         {RESULTS.map((option) => (
-          <Chip key={option} role="radio" label={en.event.itpResultValue[option]} selected={result === option} onPress={() => onResult(result === option ? '' : option)} />
+          <Chip key={option} role="radio" label={s.event.itpResultValue[option]} selected={result === option} onPress={() => onResult(result === option ? '' : option)} />
         ))}
       </ChipGroup>
-      {onStation ? <Field label={en.event.station} value={station ?? ''} onChangeText={onStation} maxLength={100} /> : null}
+      {onStation ? <Field label={s.event.station} value={station ?? ''} onChangeText={onStation} maxLength={100} /> : null}
     </View>
   );
 }

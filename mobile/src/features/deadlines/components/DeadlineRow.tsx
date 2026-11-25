@@ -21,7 +21,7 @@ export function detailLine(item: DeadlineItem): string {
   switch (item.status) {
     case 'VALID':
     case 'EXPIRING':
-      return item.validUntil && item.daysLeft !== null ? s.until(formatDate(item.validUntil), item.daysLeft) : '';
+      return item.validUntil && item.daysLeft !== null ? s.until(formatDate(item.validUntil, 'en'), item.daysLeft) : '';
     case 'EXPIRED':
       return item.daysLeft !== null ? s.expiredAgo(Math.abs(item.daysLeft)) : s.status.EXPIRED;
     case 'UNKNOWN':

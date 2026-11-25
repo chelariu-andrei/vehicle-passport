@@ -3,20 +3,22 @@ import { View } from 'react-native';
 
 import { CarSwitcher, useActiveCar } from '@/features/vehicle';
 import { EmptyState, ErrorState, Screen, Skeleton, tokens } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
+import { useStrings } from '@/shared/i18n';
 
 import { TimelineScreen } from './TimelineScreen';
 
 function Header() {
+  const s = useStrings();
   return (
     <View style={{ minHeight: 56, justifyContent: 'center', paddingHorizontal: tokens.space['space-4'] }}>
-      <CarSwitcher fallbackTitle={en.tabs.history} />
+      <CarSwitcher fallbackTitle={s.tabs.history} />
     </View>
   );
 }
 
 /** The History tab: the active car's timeline. With no car it offers the same way in as the Car tab. */
 export function HistoryTab() {
+  const s = useStrings();
   const router = useRouter();
   const active = useActiveCar();
 
@@ -34,7 +36,7 @@ export function HistoryTab() {
   if (active.status === 'loading') {
     return (
       <Screen header={<Header />}>
-        <View accessible accessibilityLabel={en.common.loading} style={{ gap: tokens.space['space-3'] }}>
+        <View accessible accessibilityLabel={s.common.loading} style={{ gap: tokens.space['space-3'] }}>
           <Skeleton height={64} />
           <Skeleton height={64} />
           <Skeleton height={64} />
@@ -45,9 +47,9 @@ export function HistoryTab() {
   return (
     <Screen scroll header={<Header />}>
       <EmptyState
-        title={en.garage.emptyTitle}
-        body={en.garage.emptyBody}
-        action={{ title: en.cars.add, onPress: () => router.push('/onboarding') }}
+        title={s.garage.emptyTitle}
+        body={s.garage.emptyBody}
+        action={{ title: s.cars.add, onPress: () => router.push('/onboarding') }}
       />
     </Screen>
   );

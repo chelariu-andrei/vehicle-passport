@@ -1,6 +1,9 @@
 import { anEvent } from '../../../../test/fake-api';
 import type { EventResponse } from './timeline';
 import { monthsEnd, rovinietaEnd, validityMarker } from './validity';
+import { langFor } from '@/shared/i18n';
+
+const lang = langFor('en');
 
 describe('rovinietaEnd', () => {
   test.each([
@@ -25,20 +28,20 @@ describe('validityMarker', () => {
     ({ ...anEvent({ type: 'INSURANCE', validUntil }), validityStatus }) as EventResponse;
 
   test('VALID', () => {
-    expect(validityMarker(at('VALID'), today)).toEqual({ tone: 'ok', text: 'Valid until 12 Mar 2027' });
+    expect(validityMarker(at('VALID'), today, lang)).toEqual({ tone: 'ok', text: 'Valid until 12 Mar 2027' });
   });
   test('EXPIRING counts the days to validUntil', () => {
-    expect(validityMarker(at('EXPIRING', '2026-03-22'), today)).toEqual({ tone: 'warn', text: 'Expires in 12 days' });
-    expect(validityMarker(at('EXPIRING', '2026-03-11'), today)).toEqual({ tone: 'warn', text: 'Expires in 1 day' });
+    expect(validityMarker(at('EXPIRING', '2026-03-22'), today, lang)).toEqual({ tone: 'warn', text: 'Expires in 12 days' });
+    expect(validityMarker(at('EXPIRING', '2026-03-11'), today, lang)).toEqual({ tone: 'warn', text: 'Expires in 1 day' });
   });
   test('EXPIRED', () => {
-    expect(validityMarker(at('EXPIRED', '2026-03-01'), today)).toEqual({ tone: 'danger', text: 'Expired' });
+    expect(validityMarker(at('EXPIRED', '2026-03-01'), today, lang)).toEqual({ tone: 'danger', text: 'Expired' });
   });
   test('no marker for SUPERSEDED, UNKNOWN or no status', () => {
-    expect(validityMarker(at('SUPERSEDED'), today)).toBeNull();
-    expect(validityMarker(at('UNKNOWN'), today)).toBeNull();
-    expect(validityMarker(at(null), today)).toBeNull();
-    expect(validityMarker(at(undefined), today)).toBeNull();
+    expect(validityMarker(at('SUPERSEDED'), today, lang)).toBeNull();
+    expect(validityMarker(at('UNKNOWN'), today, lang)).toBeNull();
+    expect(validityMarker(at(null), today, lang)).toBeNull();
+    expect(validityMarker(at(undefined), today, lang)).toBeNull();
   });
 });
 
@@ -53,5 +56,19 @@ describe('monthsEnd', () => {
     ['2026-01-15', 12, '2027-01-14'],
   ] as const)('%s + %s months ends %s', (from, months, expected) => {
     expect(monthsEnd(from, months)).toBe(expected);
+  });
+});
+
+describe('validityMarker in Romanian', () => {
+  const today = '2026-03-10';
+  const ro = langFor('ro');
+  const at = (validityStatus: EventResponse['validityStatus'], validUntil = '2027-03-12') =>
+    ({ ...anEvent({ type: 'INSURANCE', validUntil }), validityStatus }) as EventResponse;
+
+  test('names the month and counts the days in Romanian', () => {
+    expect(validityMarker(at('VALID'), today, ro)).toEqual({ tone: 'ok', text: 'Valabil până la 12 mar. 2027' });
+    expect(validityMarker(at('EXPIRING', '2026-03-11'), today, ro)).toEqual({ tone: 'warn', text: 'Expiră în 1 zi' });
+    expect(validityMarker(at('EXPIRING', '2026-03-30'), today, ro)).toEqual({ tone: 'warn', text: 'Expiră în 20 de zile' });
+    expect(validityMarker(at('EXPIRED', '2026-03-01'), today, ro)).toEqual({ tone: 'danger', text: 'Expirat' });
   });
 });

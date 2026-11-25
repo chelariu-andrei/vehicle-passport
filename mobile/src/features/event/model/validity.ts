@@ -1,5 +1,6 @@
 import type { components } from '@/shared/api/generated/schema';
-import { en } from '@/shared/i18n/en';
+import type { Lang, Locale } from '@/shared/i18n';
+import { formatMonth } from '@/shared/i18n/format';
 
 import type { EventResponse } from './timeline';
 
@@ -29,10 +30,10 @@ export function daysBetween(from: string, to: string): number {
   return Math.round((Date.UTC(b.y, b.m - 1, b.d) - Date.UTC(a.y, a.m - 1, a.d)) / DAY_MS);
 }
 
-/** "12 Mar 2027" for an ISO date. */
-export function formatDate(iso: string): string {
+/** "12 Mar 2027" for an ISO date ("12 mar. 2027" in Romanian). */
+export function formatDate(iso: string, locale: Locale): string {
   const { y, m, d } = parse(iso);
-  const month = new Date(Date.UTC(2000, m - 1, 1)).toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' });
+  const month = formatMonth(locale, m, 'short');
   return `${d} ${month} ${y}`;
 }
 
@@ -55,14 +56,14 @@ export function monthsEnd(from: string, months: number): string {
 }
 
 /** The line under a validity event: how long it is good for. Null when the server has no verdict to show. */
-export function validityMarker(e: EventResponse, today: string): { tone: 'ok' | 'warn' | 'danger'; text: string } | null {
+export function validityMarker(e: EventResponse, today: string, { strings, locale }: Lang): { tone: 'ok' | 'warn' | 'danger'; text: string } | null {
   switch (e.validityStatus) {
     case 'VALID':
-      return e.validUntil ? { tone: 'ok', text: en.event.validity.validUntil(formatDate(e.validUntil)) } : null;
+      return e.validUntil ? { tone: 'ok', text: strings.event.validity.validUntil(formatDate(e.validUntil, locale)) } : null;
     case 'EXPIRING':
-      return e.validUntil ? { tone: 'warn', text: en.event.validity.expiresIn(daysBetween(today, e.validUntil)) } : null;
+      return e.validUntil ? { tone: 'warn', text: strings.event.validity.expiresIn(daysBetween(today, e.validUntil)) } : null;
     case 'EXPIRED':
-      return { tone: 'danger', text: en.event.validity.expired };
+      return { tone: 'danger', text: strings.event.validity.expired };
     default:
       return null;
   }

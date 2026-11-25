@@ -128,6 +128,17 @@ export function useT(): (key: KeyPath, params?: Record<string, string | number>)
   return useCallback((key, params) => translate(locale, key, params), [locale]);
 }
 
+/** The texts and the language together, for plain functions that build sentences and format numbers or dates. */
+export type Lang = { strings: Strings; locale: Locale };
+
+const langs: Record<Locale, Lang> = { en: { strings: en, locale: 'en' }, ro: { strings: merged.ro, locale: 'ro' } };
+
+/** The texts and language for `locale`; the same object each time. */
+export const langFor = (locale: Locale): Lang => langs[locale];
+
+/** `langFor` the current language. */
+export const useLang = (): Lang => langFor(useLocale().locale);
+
 /** The whole text tree, for entries that take arguments (counts, versions). */
 export function useStrings(): Strings {
   return stringsFor(useLocale().locale);

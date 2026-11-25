@@ -1,5 +1,9 @@
 import type { EventForm } from './eventForm';
 import { eventSummary } from './eventSummary';
+import { en } from '@/shared/i18n/en';
+import { langFor } from '@/shared/i18n';
+
+const lang = langFor('en');
 
 const form: EventForm = {
   type: 'SERVICE',
@@ -17,7 +21,7 @@ const form: EventForm = {
 };
 
 test('the rows are type, date, odometer and cost, the odometer standing out', () => {
-  expect(eventSummary(form, 0)).toEqual([
+  expect(eventSummary(form, 0, lang)).toEqual([
     { label: 'Type', value: 'Service' },
     { label: 'Date', value: '2026-03-09' },
     { label: 'Odometer', value: '148 200 km', emphasis: true },
@@ -26,7 +30,7 @@ test('the rows are type, date, odometer and cost, the odometer standing out', ()
 });
 
 test('notes and documents join the rows only when there are some', () => {
-  const rows = eventSummary({ ...form, notes: 'Oil change' }, 2);
+  const rows = eventSummary({ ...form, notes: 'Oil change' }, 2, lang);
   expect(rows.slice(4)).toEqual([
     { label: 'Notes', value: 'Oil change' },
     { label: 'Documents', value: '2 files' },
@@ -44,6 +48,7 @@ test('an insurance lists coverage, insurer, policy and period, and has no odomet
       details: { kind: 'INSURANCE', coverage: 'CASCO', insurer: 'Allianz', policyNumber: 'P-1' },
     },
     0,
+lang,
   );
   expect(rows.map((r) => r.label)).toEqual(['Type', 'Date', 'Coverage', 'Insurer', 'Policy number', 'Valid from', 'Valid until', 'Cost']);
   expect(rows).toContainEqual({ label: 'Coverage', value: 'CASCO' });
@@ -54,6 +59,7 @@ test('a rovinietă lists its duration and its computed end', () => {
   const rows = eventSummary(
     { ...form, type: 'ROVINIETA', odometerKm: null, validFrom: '2026-01-15', details: { kind: 'ROVINIETA', duration: 'TWELVE_MONTHS' } },
     0,
+lang,
   );
   expect(rows).toContainEqual({ label: 'Duration', value: '12 months' });
   expect(rows).toContainEqual({ label: 'Valid from', value: '2026-01-15' });
@@ -72,10 +78,11 @@ test('a safety item, an other label, components and custom fields are listed', (
       customFields: [{ label: 'Brand', value: 'Acme' }],
     },
     0,
+lang,
   );
   expect(rows).toContainEqual({ label: 'Item', value: 'Fire extinguisher' });
   expect(rows).toContainEqual({ label: 'Components', value: 'Body' });
   expect(rows).toContainEqual({ label: 'Brand', value: 'Acme' });
-  const other = eventSummary({ ...form, type: 'OTHER', odometerKm: null, customLabel: 'Detailing' }, 0);
+  const other = eventSummary({ ...form, type: 'OTHER', odometerKm: null, customLabel: 'Detailing' }, 0, lang);
   expect(other).toContainEqual({ label: 'Name', value: 'Detailing' });
 });

@@ -67,3 +67,15 @@ describe('Romanian vehicle counts', () => {
     expect([1, 2, 20].map(ro.timeline!.tabSubtitle!)).toEqual(['Istoric · 1 eveniment', 'Istoric · 2 evenimente', 'Istoric · 20 de evenimente']);
   });
 });
+
+describe('Romanian record counts', () => {
+  const counts = [0, 1, 2, 19, 20, 101, 119, 120];
+  it('counts files and documents on a record', () => {
+    expect(counts.map(ro.event!.check!.files!)).toEqual(['0 fișiere', '1 fișier', '2 fișiere', '19 fișiere', '20 de fișiere', '101 fișiere', '119 fișiere', '120 de fișiere']);
+    expect(counts.map(ro.event!.documents!.count!)).toEqual(['0 documente', '1 document', '2 documente', '19 documente', '20 de documente', '101 documente', '119 documente', '120 de documente']);
+  });
+
+  it('counts the months of an insurance preset', () => {
+    expect([1, 2, 12, 20].map(ro.event!.presetMonths!)).toEqual(['1 lună', '2 luni', '12 luni', '20 de luni']);
+  });
+});

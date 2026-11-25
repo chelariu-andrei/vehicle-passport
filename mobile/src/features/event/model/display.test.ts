@@ -13,6 +13,10 @@ test('groupByYear keeps the newest-first order of events and of years', () => {
 });
 
 test('dayAndMonth splits an ISO date into day and short month', () => {
-  expect(dayAndMonth('2024-03-10')).toEqual({ day: '10', month: 'Mar' });
-  expect(dayAndMonth('2026-12-02')).toEqual({ day: '2', month: 'Dec' });
+  expect(dayAndMonth('2024-03-10', 'en')).toEqual({ day: '10', month: 'Mar' });
+  expect(dayAndMonth('2026-12-02', 'en')).toEqual({ day: '2', month: 'Dec' });
+});
+
+test('dayAndMonth names the month in the language', () => {
+  expect(dayAndMonth('2024-03-10', 'ro')).toEqual({ day: '10', month: 'mar.' });
 });
