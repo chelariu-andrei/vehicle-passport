@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { router } from 'expo-router';
 import { AccessibilityInfo, Keyboard, Platform, Pressable, useWindowDimensions, View } from 'react-native';
 
 import { formatLocalDate, maxEventDate } from '@/features/event';
@@ -27,6 +28,7 @@ import { FillUpDetailsSheet } from './FillUpDetailsSheet';
 import { NumberPad } from './NumberPad';
 import { OdometerRow } from './OdometerRow';
 import { ReceiptCard } from './ReceiptCard';
+import { SavedSheet } from './SavedSheet';
 import { TankGauge } from './TankGauge';
 
 type VehicleFuel = components['schemas']['FuelType'];
@@ -126,6 +128,7 @@ function Form({ vin, vehicleFuel, carLine, initial, original, lastKm, points, re
   const [askingLarge, setAskingLarge] = useState(false);
   const [confirmedLarge, setConfirmedLarge] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [savedEntry, setSavedEntry] = useState<{ entry: FuelEntryResponse; kmSince: number | null } | null>(null);
   const sending = useRef(false);
 
   const isElectric = state.fuelType === 'ELECTRIC';
@@ -204,16 +207,24 @@ function Form({ vin, vehicleFuel, carLine, initial, original, lastKm, points, re
   };
 
   /** The one place a successful save lands. */
-  const onSaved = (saved: FuelEntryResponse) => {
-    const consumption = saved.consumption ?? null;
-    toast(consumption === null ? f.saved : f.savedWithConsumption(formatConsumption(consumption, saved.fuelType, locale)));
-    back();
+  const onSaved = (saved: FuelEntryResponse, previousKm: number | null) => {
+    if (original) {
+      const consumption = saved.consumption ?? null;
+      toast(consumption === null ? f.saved : f.savedWithConsumption(formatConsumption(consumption, saved.fuelType, locale)));
+      back();
+      return;
+    }
+    // An add lands on the saved sheet; Done goes back to where the flow started.
+    const km = previousKm === null ? null : saved.odometerKm - previousKm;
+    setSavedEntry({ entry: saved, kmSince: km !== null && km > 0 ? km : null });
   };
   const send = () => {
     if (sending.current) return;
     sending.current = true;
+    // The reading of the fill-up before this one, read now: the refetch after the save moves the stats on.
+    const previousKm = points.length > 0 ? points[points.length - 1].odometerKm : null;
     save.mutate(toFuelEntryRequest(state), {
-      onSuccess: onSaved,
+      onSuccess: (saved) => onSaved(saved, previousKm),
       onError: () => {
         sending.current = false;
       },
@@ -346,6 +357,16 @@ function Form({ vin, vehicleFuel, carLine, initial, original, lastKm, points, re
         onChange={(patch) => change((s) => ({ ...s, ...patch }))}
         onClose={() => setDetailsOpen(false)}
       />
+      {savedEntry ? (
+        <SavedSheet
+          vin={vin}
+          saved={savedEntry.entry}
+          kmSince={savedEntry.kmSince}
+          today={today}
+          onDone={back}
+          onHistory={() => router.dismissTo(`/vehicles/${vin}/fuel` as never)}
+        />
+      ) : null}
       <ConfirmSheet
         visible={askingLarge}
         title={f.largeTitle}

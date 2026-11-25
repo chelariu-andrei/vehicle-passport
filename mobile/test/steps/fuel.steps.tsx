@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { fireEvent, screen, waitFor } from 'expo-router/testing-library';
+import { fireEvent, screen, waitFor, within } from 'expo-router/testing-library';
 import { defineFeature, loadFeature, setJestCucumberConfiguration } from 'jest-cucumber';
 
 import { en } from '@/shared/i18n/en';
@@ -72,6 +72,15 @@ const withStats = (alert: { latest: number; baseline: number; deltaPct: number }
   };
 };
 
+/** A saved sheet that has no consumption: no hero, comparison, bars, facts, zero or NaN. */
+function expectBare() {
+  expect(screen.queryByText(en.fuelLog.saved.thisTank)).toBeNull();
+  expect(screen.queryByTestId('saved-bars')).toBeNull();
+  expect(screen.queryByText(en.fuelLog.saved.costPerKm)).toBeNull();
+  expect(screen.queryByText(en.fuelLog.saved.sinceLast)).toBeNull();
+  expect(screen.queryByText(/lower than your average|higher than your average/)).toBeNull();
+  expect(screen.queryByText(/NaN|\b0\.0\b/)).toBeNull();
+}
 
 defineFeature(feature, (test) => {
   test('A fill-up is added from the car screen without a unit price', ({ given, when, and, then }) => {
@@ -397,6 +406,142 @@ defineFeature(feature, (test) => {
       expect(screen.queryByRole('button', { name: /^Use / })).toBeNull();
       // No previous fill-up, so no shortcut chips.
       expect(screen.queryByText(/Same as last time/)).toBeNull();
+    });
+  });
+
+  const lightestTank = () =>
+    withCar('DIESEL', (api) => {
+      api.state.fuel[SAMPLE_VIN] = [aFuelEntry({ date: '2026-10-20', odometerKm: 121000, quantity: 38, total: 240 })];
+      const points = [6.8, 6.5, 6.9, 6.4, 6.5, 6.1].map((consumption, i) => ({
+        entryId: globalThis.crypto.randomUUID(),
+        date: `2026-0${3 + i}-01`,
+        odometerKm: 118000 + i * 600,
+        unitPrice: 6.4,
+        consumption,
+      }));
+      api.state.fuelStats[SAMPLE_VIN] = aFuelStats({
+        currency: 'RON',
+        entryCount: 7,
+        lastOdometerKm: 121000,
+        byFuelType: [
+          {
+            fuelType: 'DIESEL',
+            unit: 'L',
+            avgConsumption: 6.5,
+            previousAvgConsumption: 6.8,
+            lastConsumption: 6.1,
+            avgUnitPrice: 6.4,
+            segmentCount: 6,
+            points,
+            alert: null,
+            gradeComparison: [],
+          },
+        ],
+      });
+    });
+
+  /** From the car screen to Fuel, then the add form, filled and saved. */
+  const logFromFuel = async (total: string, litres: string, km: string, partly = false) => {
+    fake = await openApp('/', { seed });
+    await fireEvent.press(await screen.findByRole('button', { name: en.fuelLog.carRow }));
+    await fireEvent.press(await screen.findByRole('button', { name: en.fuelLog.addFuel }));
+    await fillLitres(total, litres);
+    await typeOdometer(km);
+    if (partly) await fireEvent.press(screen.getByRole('switch', { name: f.fullTank }));
+    // The refetch after the save asks for the Fuel screen's period, the form's and the sheet's own.
+    if (failStatsAfterSave) for (let i = 0; i < 6; i++) fake.failNext('getFuelStats', 500, null);
+    await fireEvent.press(saveButton());
+  };
+  let failStatsAfterSave = false;
+  beforeEach(() => {
+    failStatsAfterSave = false;
+  });
+  const sheet = () => screen.findByText(en.fuelLog.saved.title);
+  const sv = en.fuelLog.saved;
+
+  test('Saved sheet with consumption', ({ given, when, then, and }) => {
+    given('a diesel car with a last reading of 121000 km and statistics averaging 6.5 over six tanks', lightestTank);
+    when('I add a fill-up of 38.2 litres for 245.5 at 121626 km from the Fuel screen', () => logFromFuel('245.5', '38.2', '121626'));
+    then('the saved sheet shows 6.1 with "0.4 lower than your average" and "Your lightest tank in six fill-ups."', async () => {
+      await sheet();
+      expect(screen.getByTestId('saved-hero-value')).toHaveTextContent('6.1');
+      expect(screen.getByText(sv.thisTank)).toBeTruthy();
+      expect(await screen.findByText(sv.lower('0.4'))).toBeTruthy();
+      expect(screen.getByText(sv.sentence.lightest(6))).toBeTruthy();
+      expect(screen.getByTestId('saved-bars')).toBeTruthy();
+    });
+    and('it shows the cost per km 0.39 and 626 km since the last fill-up', () => {
+      expect(screen.getByText(sv.costPerKm)).toBeTruthy();
+      expect(screen.getByText('0.39')).toBeTruthy();
+      expect(screen.getByText(sv.sinceLast)).toBeTruthy();
+      expect(screen.getByText('626')).toBeTruthy();
+    });
+    when('I press Done', async () => {
+      await fireEvent.press(within(screen.getByTestId('saved-sheet')).getByRole('button', { name: sv.done }));
+    });
+    then('I am back on the Fuel screen', async () => {
+      await waitFor(() => expect(screen.queryByText(sv.title)).toBeNull());
+      expect(await screen.findByText(s.history)).toBeTruthy();
+      expect(screen.queryByRole('button', { name: f.save })).toBeNull();
+    });
+  });
+
+  test('Saved sheet leads to the fuel history', ({ given, when, and, then }) => {
+    given('a diesel car with a last reading of 121000 km and statistics averaging 6.5 over six tanks', lightestTank);
+    when('I add a fill-up of 38.2 litres for 245.5 at 121626 km from the Fuel screen', () => logFromFuel('245.5', '38.2', '121626'));
+    and('I press See fuel history', async () => {
+      await sheet();
+      await fireEvent.press(screen.getByRole('button', { name: sv.history }));
+    });
+    then('I am on the Fuel screen', async () => {
+      await waitFor(() => expect(screen.queryByText(sv.title)).toBeNull());
+      expect(await screen.findByText(s.history)).toBeTruthy();
+      expect(screen.queryByRole('button', { name: f.save })).toBeNull();
+    });
+  });
+
+  test('Saved sheet without consumption', ({ given, when, then, and }) => {
+    given('a diesel car with a last reading of 121000 km and statistics averaging 6.5 over six tanks', lightestTank);
+    when('I add a partial fill-up of 20 litres for 130 at 121300 km from the Fuel screen', () => logFromFuel('130', '20', '121300', true));
+    then('the saved sheet shows the totals and "Consumption appears after your next full tank."', async () => {
+      await sheet();
+      expect(screen.getByText(sv.noConsumption)).toBeTruthy();
+      expect(screen.getByText(/20\.00 L · 130\.00 RON/)).toBeTruthy();
+    });
+    and('it shows no consumption, comparison, bars or facts', () => {
+      expectBare();
+    });
+  });
+
+  test('A first fill-up has nothing to compare', ({ given, when, then, and }) => {
+    given('a diesel car with no fill-ups', () => withCar('DIESEL'));
+    when('I add a fill-up of 38.2 litres for 245.5 at 84210 km from the Fuel screen', () => logFromFuel('245.5', '38.2', '84210'));
+    then('the saved sheet shows the totals and "Consumption appears after your next full tank."', async () => {
+      await sheet();
+      expect(screen.getByText(sv.noConsumption)).toBeTruthy();
+      expect(screen.getByText(/38\.20 L · 245\.50 RON/)).toBeTruthy();
+    });
+    and('it shows no consumption, comparison, bars or facts', () => {
+      expectBare();
+    });
+  });
+
+  test('Stats refetch fails', ({ given, and, when, then }) => {
+    given('a diesel car with a last reading of 121000 km and statistics averaging 6.5 over six tanks', lightestTank);
+    and('the statistics fail to load after saving', () => {
+      failStatsAfterSave = true;
+    });
+    when('I add a fill-up of 38.2 litres for 245.5 at 121626 km from the Fuel screen', () => logFromFuel('245.5', '38.2', '121626'));
+    then('the saved sheet shows 6.1 and the totals', async () => {
+      await sheet();
+      expect(screen.getByTestId('saved-hero-value')).toHaveTextContent('6.1');
+      expect(screen.getByText(/38\.20 L · 245\.50 RON/)).toBeTruthy();
+    });
+    and('the comparison and bars are absent', async () => {
+      await waitFor(() => expect(screen.queryByLabelText(en.common.loading)).toBeNull());
+      expect(screen.queryByText(/lower than your average|higher than your average/)).toBeNull();
+      expect(screen.queryByTestId('saved-bars')).toBeNull();
+      expect(screen.queryByText(sv.sentence.lightest(6))).toBeNull();
     });
   });
 });

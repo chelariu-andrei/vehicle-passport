@@ -91,3 +91,36 @@ Feature: Fuel and cost per km
     Given a diesel car with no fill-ups
     When I open the new fill-up form
     Then the odometer is empty and asks for the reading
+
+  Scenario: Saved sheet with consumption
+    Given a diesel car with a last reading of 121000 km and statistics averaging 6.5 over six tanks
+    When I add a fill-up of 38.2 litres for 245.5 at 121626 km from the Fuel screen
+    Then the saved sheet shows 6.1 with "0.4 lower than your average" and "Your lightest tank in six fill-ups."
+    And it shows the cost per km 0.39 and 626 km since the last fill-up
+    When I press Done
+    Then I am back on the Fuel screen
+
+  Scenario: Saved sheet leads to the fuel history
+    Given a diesel car with a last reading of 121000 km and statistics averaging 6.5 over six tanks
+    When I add a fill-up of 38.2 litres for 245.5 at 121626 km from the Fuel screen
+    And I press See fuel history
+    Then I am on the Fuel screen
+
+  Scenario: Saved sheet without consumption
+    Given a diesel car with a last reading of 121000 km and statistics averaging 6.5 over six tanks
+    When I add a partial fill-up of 20 litres for 130 at 121300 km from the Fuel screen
+    Then the saved sheet shows the totals and "Consumption appears after your next full tank."
+    And it shows no consumption, comparison, bars or facts
+
+  Scenario: A first fill-up has nothing to compare
+    Given a diesel car with no fill-ups
+    When I add a fill-up of 38.2 litres for 245.5 at 84210 km from the Fuel screen
+    Then the saved sheet shows the totals and "Consumption appears after your next full tank."
+    And it shows no consumption, comparison, bars or facts
+
+  Scenario: Stats refetch fails
+    Given a diesel car with a last reading of 121000 km and statistics averaging 6.5 over six tanks
+    And the statistics fail to load after saving
+    When I add a fill-up of 38.2 litres for 245.5 at 121626 km from the Fuel screen
+    Then the saved sheet shows 6.1 and the totals
+    And the comparison and bars are absent

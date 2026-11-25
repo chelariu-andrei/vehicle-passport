@@ -684,6 +684,26 @@ export const en = {
       deleted: 'Fill-up deleted',
       notFound: 'This fill-up no longer exists.',
     },
+    saved: {
+      title: 'Fill-up saved',
+      today: 'today',
+      thisTank: 'This tank',
+      lower: (amount: string) => `${amount} lower than your average`,
+      higher: (amount: string) => `${amount} higher than your average`,
+      costPerKm: 'Cost per km',
+      sinceLast: 'Since last fill-up',
+      noConsumption: 'Consumption appears after your next full tank.',
+      done: 'Done',
+      history: 'See fuel history',
+      barsLabel: (values: string) => `Last tanks: ${values}`,
+      sentence: {
+        // `n` is how many tanks the comparison covers (4 to 6), spelled out.
+        lightest: (n: number) => `Your lightest tank in ${['zero', 'one', 'two', 'three', 'four', 'five', 'six'][n] ?? String(n)} fill-ups.`,
+        heavier: 'Heavier than usual. Short trips, traffic or tyre pressure can do this.',
+        onAverage: 'Right on your average.',
+        better: 'Better than your average.',
+      },
+    },
     stats: {
       consumption: 'Average consumption',
       costPerKm: 'Cost per km',

@@ -122,7 +122,7 @@ test('Save waits for the amounts and the odometer', async () => {
   expect(saveButton()).toBeDisabled();
 });
 
-test('saving posts only quantity and total, then goes back with a toast', async () => {
+test('saving posts only quantity and total, then opens the saved sheet', async () => {
   const fake = await open(newUrl, seedWith());
   await typeOdometer('84210');
   await enterAmount(f.litres, '38.2');
@@ -135,8 +135,8 @@ test('saving posts only quantity and total, then goes back with a toast', async 
   const body = fake.callsTo('addFuelEntry')[0].body as Record<string, unknown>;
   expect(body).toMatchObject({ odometerKm: 84210, fuelType: 'DIESEL', quantity: 38.2, total: 312.09, currency: 'RON', fullTank: true });
   expect(body).not.toHaveProperty('unitPrice');
-  expect(await screen.findByText(f.saved)).toBeTruthy();
-  await waitFor(() => expect(screen).toHavePathname(`/vehicles/${SAMPLE_VIN}/fuel`));
+  expect(await screen.findByText(en.fuelLog.saved.title)).toBeTruthy();
+  expect(screen.getByText(en.fuelLog.saved.noConsumption)).toBeTruthy();
 });
 
 test('the currency can be changed in the details sheet and is what gets sent', async () => {
@@ -159,12 +159,13 @@ test('station and note stop at the limits the server accepts', async () => {
   expect(screen.getByLabelText(f.note)).toHaveProp('maxLength', 200);
 });
 
-test('a fill-up that closes a full-tank segment says its consumption in the toast', async () => {
+test('a fill-up that closes a full-tank segment shows its consumption on the saved sheet', async () => {
   await open(newUrl, seedWith({}, (api) => (api.state.fuel[SAMPLE_VIN] = [aFuelEntry({ date: '2026-10-01', odometerKm: 10000 })])));
   await fillLitres('262.5', '35');
   await typeOdometer('10500');
   await fireEvent.press(saveButton());
-  expect(await screen.findByText(f.savedWithConsumption('7.0 L/100 km'))).toBeTruthy();
+  expect(await screen.findByText(en.fuelLog.saved.title)).toBeTruthy();
+  expect(screen.getByTestId('saved-hero-value')).toHaveTextContent('7.0');
 });
 
 test('the tank gauge is full by default and a tap sets a partial fill-up', async () => {
