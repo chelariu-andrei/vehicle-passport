@@ -65,8 +65,8 @@ defineFeature(feature, (test) => {
       await fireEvent.press(await screen.findByRole('button', { name: en.fuelLog.carRow }));
     });
     and('I add a fill-up of 38.2 litres for 312 at 84210 km', async () => {
-      const add = await screen.findAllByRole('button', { name: en.fuelLog.add });
-      await fireEvent.press(add[0]);
+      const add = await screen.findByRole('button', { name: en.fuelLog.addFuel });
+      await fireEvent.press(add);
       await type(f.odometer, '84210');
       await type(f.quantityLitres, '38.2');
       await type(f.totalIn('RON'), '312');
@@ -124,7 +124,94 @@ defineFeature(feature, (test) => {
     });
   });
 
-  test('The Standard vs Premium comparison needs enough data', ({ given, when, then }) => {
+  test('Fuel reports', ({ given, when, then, and }) => {
+    given('a diesel car whose server reports six months of fuel statistics', () => {
+      seed = (api) => {
+        api.state.vehicles.push(aVehicle({ fuel: 'DIESEL' }));
+        api.state.fuel[SAMPLE_VIN] = [aFuelEntry({ date: '2026-10-01' })];
+        api.state.fuelStats[SAMPLE_VIN] = aFuelStats({
+          currency: 'RON',
+          entryCount: 3,
+          lastOdometerKm: 11200,
+          costPerKm: 0.42,
+          monthly: [
+            { month: '2026-09', cost: 300, quantity: 40, entries: 1, distanceKm: 600 },
+            { month: '2026-10', cost: 655, quantity: 55, entries: 2, distanceKm: 600 },
+          ],
+          monthEstimate: { month: '2026-11', spentSoFar: 512, projected: 780 },
+          byFuelType: [
+            {
+              fuelType: 'DIESEL',
+              unit: 'L',
+              avgConsumption: 6.5,
+              previousAvgConsumption: 6.8,
+              lastConsumption: 6.1,
+              avgUnitPrice: 6.4,
+              segmentCount: 3,
+              points: [
+                { entryId: globalThis.crypto.randomUUID(), date: '2026-06-01', odometerKm: 10000, unitPrice: 6.31, consumption: 6.9 },
+                { entryId: globalThis.crypto.randomUUID(), date: '2026-09-01', odometerKm: 10600, unitPrice: 6.4, consumption: 6.5 },
+                { entryId: globalThis.crypto.randomUUID(), date: '2026-10-01', odometerKm: 11200, unitPrice: 6.43, consumption: 6.1 },
+              ],
+              alert: null,
+              gradeComparison: [],
+            },
+          ],
+        });
+      };
+    });
+    when('I open Fuel', async () => {
+      await openApp(fuelUrl, { seed });
+    });
+    then('6 mo is selected in the period control', async () => {
+      const six = await screen.findByRole('tab', { name: en.fuelLog.periods['6m'] });
+      expect(six.props.accessibilityState).toMatchObject({ selected: true });
+    });
+    and('I read the average consumption 6.5 with "0.3 less than the 6 months before"', () => {
+      expect(screen.getByText(s.consumption)).toBeTruthy();
+      expect(screen.getByText(/^6\.5 /)).toBeTruthy();
+      expect(screen.getByText('0.3 less than the 6 months before')).toBeTruthy();
+    });
+    and('I see the tiles Cost per km, This month with a projection and Price / L with its change', () => {
+      expect(screen.getByTestId(`stat-${s.costPerKm}`)).toBeTruthy();
+      expect(screen.getByText('≈ 780 by end of month')).toBeTruthy();
+      expect(screen.getByTestId(`stat-${s.priceLitre}`)).toBeTruthy();
+      expect(screen.getByText('↑ 0.12 since Jun')).toBeTruthy();
+    });
+    and('I see the Spent per month chart', () => {
+      expect(screen.getByText('Spent per month')).toBeTruthy();
+      expect(screen.getByTestId('monthly-chart')).toBeTruthy();
+    });
+    and('there is no plus in the app bar and the footer offers Add fuel', () => {
+      expect(screen.queryByRole('button', { name: en.fuelLog.add })).toBeNull();
+      expect(screen.getByRole('button', { name: en.fuelLog.addFuel })).toBeTruthy();
+    });
+  });
+
+  test('Fill-ups load as you scroll', ({ given, when, then, and }) => {
+    let calls: () => number = () => 0;
+    given('a diesel car with 35 fill-ups', () =>
+      withCar('DIESEL', (api) => {
+        api.state.fuel[SAMPLE_VIN] = Array.from({ length: 35 }, (_, i) =>
+          aFuelEntry({ date: `2026-${String(1 + Math.floor(i / 28)).padStart(2, '0')}-${String(1 + (i % 28)).padStart(2, '0')}`, odometerKm: 10000 + i * 500 }),
+        );
+      }),
+    );
+    when('I open Fuel', async () => {
+      fake = await openApp(fuelUrl, { seed });
+      calls = () => fake.callsTo('listFuelEntries').length;
+    });
+    then('the caption says older fill-ups load as you scroll and there is no Load more button', async () => {
+      expect(await screen.findByText(s.olderLoad)).toBeTruthy();
+      expect(screen.queryByRole('button', { name: /show more|load more/i })).toBeNull();
+    });
+    and('scrolling to the end loads the next page', async () => {
+      await fireEvent(screen.getByTestId('fuel-list'), 'onEndReached');
+      await waitFor(() => expect(calls()).toBe(2));
+    });
+  });
+
+  test('Grade comparison only with server data', ({ given, when, then }) => {
     given('the server reports no grade comparison', () => withStats(null));
     when('I open Fuel', async () => {
       await openApp(fuelUrl, { seed });

@@ -21,6 +21,7 @@ const typeStats = (o: Partial<TypeStats> = {}): TypeStats => ({
   unit: 'L',
   avgConsumption: 6.9,
   lastConsumption: 7.1,
+  previousAvgConsumption: 7.2,
   avgUnitPrice: 7.18,
   segmentCount: 3,
   points: [
@@ -59,6 +60,8 @@ function seed(stats?: ReturnType<typeof aFuelStats>, entries = [aFuelEntry()]) {
 
 const open = (seedFn: (api: FakeApi) => void) => openApp(url, { seed: seedFn, routes });
 const tile = (label: string) => screen.findByTestId(`stat-${label}`);
+/** The consumption card's title: there once the stats are on screen. */
+const loaded = () => screen.findByText(s.consumption);
 
 afterEach(() => onlineManager.setOnline(true));
 
@@ -75,49 +78,66 @@ test('loading shows skeletons until the data is there', async () => {
 
 test('offline, the cached data stays on screen under the banner', async () => {
   await open(seed(fullStats()));
-  await tile(s.consumption);
+  await loaded();
   await act(async () => onlineManager.setOnline(false));
   expect(screen.getByText(en.errors.offlineBanner)).toBeTruthy();
-  expect(await tile(s.consumption)).toBeTruthy();
+  expect(await loaded()).toBeTruthy();
 });
 
-test('a car with no fill-ups shows the empty state with an Add button and no charts', async () => {
+test('a car with no fill-ups shows the empty state and the footer Add fuel, never 0.0', async () => {
   await open(seed(undefined, []));
   expect(await screen.findByText(en.fuelLog.empty.title)).toBeTruthy();
   expect(screen.getByText(en.fuelLog.empty.body)).toBeTruthy();
   expect(screen.queryByTestId('consumption-chart')).toBeNull();
-  expect(screen.queryByTestId('price-chart')).toBeNull();
   expect(screen.queryByTestId('monthly-chart')).toBeNull();
   expect(screen.queryByText(s.consumption)).toBeNull();
-  const adds = screen.getAllByRole('button', { name: en.fuelLog.add });
-  await fireEvent.press(adds[adds.length - 1]);
+  expect(screen.queryByText(/(^|\s)0\.0(\s|$)|NaN/)).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: en.fuelLog.addFuel }));
   await waitFor(() => expect(screen).toHavePathname(`${url}/new`));
 });
 
-test('one fill-up shows dashes with captions, never 0, and no consumption chart', async () => {
+test('one fill-up says what is needed, never 0.0, and draws no consumption chart', async () => {
   await open(seed(undefined, [aFuelEntry({ date: '2026-10-01' })]));
-  const consumption = await tile(s.consumption);
-  expect(within(consumption).getByText('–')).toBeTruthy();
-  expect(within(consumption).getByText(s.needsTanks)).toBeTruthy();
+  expect(await screen.findByText(s.needsTanks)).toBeTruthy();
   const perKm = await tile(s.costPerKm);
   expect(within(perKm).getByText('–')).toBeTruthy();
   expect(within(perKm).getByText(s.needsEntries)).toBeTruthy();
-  expect(within(consumption).queryByText(/L\/100 km/)).toBeNull();
+  expect(screen.queryByText(/L\/100 km/)).toBeNull();
+  expect(screen.queryByText(/(^|\s)0\.0(\s|$)|NaN/)).toBeNull();
   expect(screen.queryByTestId('consumption-chart')).toBeNull();
-  expect(screen.getByText(s.chartConsumptionEmpty)).toBeTruthy();
   expect(screen.queryByText(en.fuelLog.empty.title)).toBeNull();
 });
 
-test('a full set shows the four tiles, the estimate line and the charts with their summaries', async () => {
+test('a full set shows the big number, the delta, the three tiles, the chart and the footer', async () => {
   await open(seed(fullStats()));
-  expect(within(await tile(s.consumption)).getByText('6.9 L/100 km')).toBeTruthy();
-  expect(within(await tile(s.costPerKm)).getByText('0.52 RON/km')).toBeTruthy();
-  expect(within(await tile(s.thisMonth)).getByText('RON 412.00')).toBeTruthy();
-  expect(within(await tile(s.avgPrice)).getByText('7.18 RON/L')).toBeTruthy();
-  expect(screen.getByText(s.monthEstimate('RON 412.00', 'RON 560.00'))).toBeTruthy();
+  await loaded();
+  expect(screen.getByText(/^6\.9 /)).toBeTruthy();
+  expect(screen.getByText(s.deltaLess('0.3', '6 months'))).toBeTruthy();
+  expect(within(await tile(s.costPerKm)).getByText('0.52')).toBeTruthy();
+  const month = await tile(s.thisMonth);
+  expect(within(month).getByText('412')).toBeTruthy();
+  expect(within(month).getByText(s.monthProjected('560'))).toBeTruthy();
+  const price = await tile(s.priceLitre);
+  expect(within(price).getByText('7.25')).toBeTruthy();
+  expect(within(price).getByText(s.priceUp('0.15', 'Aug'))).toBeTruthy();
   expect(screen.getByLabelText(s.chartSummary(s.chartConsumption, s.summary('6.9 L/100 km', '7.1 L/100 km')))).toBeTruthy();
+  expect(screen.getByText(s.chartMonthly)).toBeTruthy();
   expect(screen.getByTestId('monthly-chart')).toBeTruthy();
-  expect(screen.getByTestId('price-chart')).toBeTruthy();
+  expect(screen.queryByTestId('price-chart')).toBeNull();
+  expect(screen.getByRole('button', { name: en.fuelLog.addFuel })).toBeTruthy();
+});
+
+test('the period control starts on 6 mo and there is no + in the app bar', async () => {
+  await open(seed(fullStats()));
+  await loaded();
+  expect(screen.getByRole('tab', { name: en.fuelLog.periods['6m'] }).props.accessibilityState).toMatchObject({ selected: true });
+  expect(screen.queryByRole('button', { name: en.fuelLog.add })).toBeNull();
+});
+
+test('a delta too small to matter is left out', async () => {
+  await open(seed(fullStats({ byFuelType: [typeStats({ avgConsumption: 6.9, previousAvgConsumption: 6.92 })] })));
+  await loaded();
+  expect(screen.queryByText(/before$/)).toBeNull();
 });
 
 test('the alert card shows both numbers when the server sends an alert', async () => {
@@ -130,40 +150,43 @@ test('the alert card shows both numbers when the server sends an alert', async (
 
 test('no alert, no card', async () => {
   await open(seed(fullStats()));
-  await tile(s.consumption);
+  await loaded();
   expect(screen.queryByText(/Consumption is up/)).toBeNull();
 });
 
 test('no projection hides the month estimate line', async () => {
   await open(seed(fullStats({ monthEstimate: { month: '2026-11', spentSoFar: 412, projected: null } })));
-  await tile(s.consumption);
-  expect(screen.queryByText(/about/)).toBeNull();
+  await loaded();
+  expect(screen.queryByText(/by end of month/)).toBeNull();
 });
 
-test('two fuel types show chips that switch the content', async () => {
-  const electric = typeStats({ fuelType: 'ELECTRIC', unit: 'KWH', avgConsumption: 16.5, lastConsumption: 17, avgUnitPrice: 1.2 });
+test('two fuel types show chips that switch the content and never mix units', async () => {
+  const electric = typeStats({ fuelType: 'ELECTRIC', unit: 'KWH', avgConsumption: 16.5, lastConsumption: 17, avgUnitPrice: 1.2, previousAvgConsumption: null });
   await open(seed(fullStats({ byFuelType: [typeStats({ fuelType: 'PETROL' }), electric] })));
-  expect(within(await tile(s.consumption)).getByText('6.9 L/100 km')).toBeTruthy();
-  const chip = screen.getByRole('button', { name: en.fuelLog.type.ELECTRIC });
+  await loaded();
+  expect(screen.getByText(/^6\.9 /)).toBeTruthy();
+  expect(screen.getByText(/L\/100 km · Petrol/)).toBeTruthy();
   expect(screen.getByRole('button', { name: en.fuelLog.type.PETROL }).props.accessibilityState).toMatchObject({ selected: true });
-  await fireEvent.press(chip);
-  expect(within(await tile(s.consumption)).getByText('16.5 kWh/100 km')).toBeTruthy();
-  expect(within(await tile(s.avgPrice)).getByText('1.20 RON/kWh')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: en.fuelLog.type.ELECTRIC }));
+  expect(await screen.findByText(/^16\.5 /)).toBeTruthy();
+  expect(screen.getByText(/kWh\/100 km · Electric/)).toBeTruthy();
+  expect(screen.queryByText(/L\/100 km · Petrol/)).toBeNull();
+  expect(await tile(s.priceKwh)).toBeTruthy();
 });
 
 test('one fuel type shows no fuel chips', async () => {
   await open(seed(fullStats()));
-  await tile(s.consumption);
+  await loaded();
   expect(screen.queryByRole('button', { name: en.fuelLog.type.DIESEL })).toBeNull();
 });
 
 test('the grade card shows only when the server compares grades', async () => {
   await open(seed(fullStats()));
-  await tile(s.consumption);
+  await loaded();
   expect(screen.queryByText(s.gradeTitle)).toBeNull();
 });
 
-test('the grade card shows both grades and a neutral caption', async () => {
+test('the grade card shows both grades, a conclusion and a neutral caption', async () => {
   const stats = fullStats({
     byFuelType: [
       typeStats({
@@ -178,6 +201,7 @@ test('the grade card shows both grades and a neutral caption', async () => {
   expect(await screen.findByText(s.gradeTitle)).toBeTruthy();
   expect(screen.getByText(s.gradeCaption(4, 3))).toBeTruthy();
   expect(screen.getByText('6.8 L/100 km')).toBeTruthy();
+  expect(screen.getByText(s.gradeLess('Premium', false))).toBeTruthy();
 });
 
 test('an error retries', async () => {
@@ -188,18 +212,17 @@ test('an error retries', async () => {
   const retry = await screen.findByRole('button', { name: en.common.retry });
   expect(screen.getByText(en.fuelLog.loadError)).toBeTruthy();
   await fireEvent.press(retry);
-  expect(await tile(s.consumption)).toBeTruthy();
+  expect(await loaded()).toBeTruthy();
   expect(fake.callsTo('getFuelStats').length).toBeGreaterThanOrEqual(2);
 });
 
 test('6 mo is the default period and changing it refetches with the new period', async () => {
   const fake = await open(seed(fullStats()));
-  await tile(s.consumption);
+  await loaded();
   expect(fake.callsTo('getFuelStats')[0].path).toContain('period=6m');
-  expect(screen.getByRole('button', { name: en.fuelLog.periods['6m'] }).props.accessibilityState).toMatchObject({ selected: true });
-  await fireEvent.press(screen.getByRole('button', { name: en.fuelLog.periods['12m'] }));
+  await fireEvent.press(screen.getByRole('tab', { name: en.fuelLog.periods['12m'] }));
   await waitFor(() => expect(fake.callsTo('getFuelStats').some((c) => c.path.includes('period=12m'))).toBe(true));
-  expect(await tile(s.consumption)).toBeTruthy();
+  expect(await loaded()).toBeTruthy();
 });
 
 test('history shows consumption on the closing entry only, and a tap opens the entry', async () => {
@@ -215,19 +238,37 @@ test('history shows consumption on the closing entry only, and a tap opens the e
   await waitFor(() => expect(screen).toHavePathname(`${url}/${first.id}`));
 });
 
-test('the + in the bar opens the form', async () => {
+test('Add fuel in the footer opens the form', async () => {
   await open(seed(fullStats()));
-  await tile(s.consumption);
-  await fireEvent.press(screen.getByRole('button', { name: en.fuelLog.add }));
+  await loaded();
+  await fireEvent.press(screen.getByRole('button', { name: en.fuelLog.addFuel }));
   await waitFor(() => expect(screen).toHavePathname(`${url}/new`));
 });
 
-test('history pages on with Show more', async () => {
-  const entries = Array.from({ length: 31 }, (_, i) =>
+test('older fill-ups load as you scroll: no Load more button, a caption while there are more', async () => {
+  const entries = Array.from({ length: 35 }, (_, i) =>
     aFuelEntry({ date: `2026-${String(1 + Math.floor(i / 28)).padStart(2, '0')}-${String(1 + (i % 28)).padStart(2, '0')}`, odometerKm: 10000 + i * 500 }),
   );
   const fake = await open(seed(fullStats(), entries));
-  await fireEvent.press(await screen.findByRole('button', { name: s.more }));
+  await loaded();
+  expect(screen.getByText(s.olderLoad)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /show more|load more/i })).toBeNull();
+  await fireEvent(screen.getByTestId('fuel-list'), 'onEndReached');
   await waitFor(() => expect(fake.callsTo('listFuelEntries')).toHaveLength(2));
-  expect(await screen.findByTestId(`fuel-row-${entries[0].id}`)).toBeTruthy();
+  await waitFor(() => expect(screen.queryByText(s.olderLoad)).toBeNull());
+});
+
+test('a point on the consumption chart opens that fill-up', async () => {
+  const stats = fullStats();
+  await open(seed(stats));
+  await loaded();
+  await fireEvent.press(screen.getByTestId('chart-point-1'));
+  await waitFor(() => expect(screen).toHavePathname(`${url}/${stats.byFuelType[0].points[2].entryId}`));
+});
+
+test('points sent newest first are still read oldest first', async () => {
+  const base = typeStats();
+  await open(seed(fullStats({ byFuelType: [typeStats({ points: [...base.points].reverse() })] })));
+  await loaded();
+  expect(screen.getByText(s.priceUp('0.15', 'Aug'))).toBeTruthy();
 });

@@ -7,12 +7,12 @@ import { tokens } from '../tokens.generated';
 import { Icon } from './Icon';
 import { Text } from './Text';
 
-type Props = { onBack?: () => void; title?: string; right?: ReactNode };
+type Props = { onBack?: () => void; title?: string; /** A smaller line under the title, such as the car. */ subtitle?: string; right?: ReactNode };
 
 const TARGET = 44;
 
 /** The top bar. The back chevron appears only when there is somewhere to go back to. */
-export function AppBar({ onBack, title, right }: Props) {
+export function AppBar({ onBack, title, subtitle, right }: Props) {
   return (
     <View
       style={{
@@ -40,6 +40,11 @@ export function AppBar({ onBack, title, right }: Props) {
         {title ? (
           <Text variant="title" numberOfLines={1} accessibilityRole="header">
             {title}
+          </Text>
+        ) : null}
+        {subtitle ? (
+          <Text variant="caption" color="ink-muted" style={{ textAlign: 'center' }}>
+            {subtitle}
           </Text>
         ) : null}
       </View>

@@ -26,6 +26,10 @@ export function pickCardStats(stats: FuelStats, vehicleFuel: VehicleFuelType): F
   return best;
 }
 
+/** Stats points oldest first, which `lastConsumptions` and `priceChange` assume; the API does not promise an order. */
+export const oldestFirst = (points: StatsPoint[]): StatsPoint[] =>
+  [...points].sort((a, b) => (a.date === b.date ? a.odometerKm - b.odometerKm : a.date < b.date ? -1 : 1));
+
 export function consumptionDelta(
   current: number | null,
   previous: number | null,

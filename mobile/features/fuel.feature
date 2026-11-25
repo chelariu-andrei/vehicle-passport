@@ -22,7 +22,22 @@ Feature: Fuel and cost per km
     When I open Fuel
     Then I read the alert with both numbers
 
-  Scenario: The Standard vs Premium comparison needs enough data
+  Scenario: Grade comparison only with server data
     Given the server reports no grade comparison
     When I open Fuel
     Then I do not see the Standard vs Premium card
+
+  Scenario: Fuel reports
+    Given a diesel car whose server reports six months of fuel statistics
+    When I open Fuel
+    Then 6 mo is selected in the period control
+    And I read the average consumption 6.5 with "0.3 less than the 6 months before"
+    And I see the tiles Cost per km, This month with a projection and Price / L with its change
+    And I see the Spent per month chart
+    And there is no plus in the app bar and the footer offers Add fuel
+
+  Scenario: Fill-ups load as you scroll
+    Given a diesel car with 35 fill-ups
+    When I open Fuel
+    Then the caption says older fill-ups load as you scroll and there is no Load more button
+    And scrolling to the end loads the next page

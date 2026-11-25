@@ -8,18 +8,13 @@ import { en } from '@/shared/i18n/en';
 
 import { useFuelEntries } from '../api/useFuelEntries';
 import { useFuelStats } from '../api/useFuelStats';
-import { consumptionDelta, lastConsumptions, pickCardStats } from '../model/fuelCard';
+import { consumptionDelta, lastConsumptions, oldestFirst, pickCardStats } from '../model/fuelCard';
 import { fuelTypeChoice } from '../model/fuelDefaults';
 import { consumptionUnit, formatConsumption, formatRate } from '../model/fuelDisplay';
 
 type VehicleFuelType = components['schemas']['FuelType'];
-type StatsPoint = components['schemas']['FuelStatsPoint'];
-
 const BAR_MAX = 40;
 const BAR_MIN = 8;
-
-const oldestFirst = (points: StatsPoint[]) =>
-  [...points].sort((a, b) => (a.date === b.date ? a.odometerKm - b.odometerKm : a.date < b.date ? -1 : 1));
 
 /** The last consumption values as small bars, the newest in the brand colour. Decorative: the card reads the numbers. */
 function Bars({ values }: { values: number[] }) {
