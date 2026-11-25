@@ -14,6 +14,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -42,10 +43,14 @@ public class ConfigService implements LoadConfigUseCase {
 
     @Override
     public ConfigResult load(Path root) {
+        Path realRoot = realPath(root);
         Path file = root.resolve(CONFIG_FILE);
         String raw = "";
         ParsedConfig p = ParsedConfig.empty();
-        if (Files.isRegularFile(file)) {
+        if (Files.exists(file)) {
+            if (confine(realRoot, CONFIG_FILE) == null) {
+                return new ConfigResult.Invalid(List.of(CONFIG_FILE + ": path escapes repository"));
+            }
             raw = read(file);
             ParseOutcome out = parser.parse(raw);
             if (!out.errors().isEmpty()) {
@@ -60,7 +65,9 @@ public class ConfigService implements LoadConfigUseCase {
             modules = detectModules(root, errors);
         }
         for (String m : modules) {
-            if (!Files.isRegularFile(root.resolve(m).resolve("pom.xml"))) {
+            if (confine(realRoot, m) == null || confine(realRoot, pomOf(m)) == null) {
+                errors.add("quality.java.modules: path escapes repository: " + m);
+            } else if (!Files.isRegularFile(root.resolve(pomOf(m)))) {
                 errors.add("quality.java.modules: no pom.xml in module: " + m);
             }
         }
@@ -69,8 +76,8 @@ public class ConfigService implements LoadConfigUseCase {
             flag(p.checkstyleEnabled(), true), orDefault(p.checkstyleConfig()));
         ToolConfig pmd = new ToolConfig(flag(p.pmdEnabled(), true), orDefault(p.pmdRulesets()));
         List<Path> referenced = new ArrayList<>();
-        checkRef(root, "checkstyle.config", checkstyle, errors, referenced);
-        checkRef(root, "pmd.rulesets", pmd, errors, referenced);
+        checkRef(root, realRoot, "checkstyle.config", checkstyle, errors, referenced);
+        checkRef(root, realRoot, "pmd.rulesets", pmd, errors, referenced);
         if (!errors.isEmpty()) {
             return new ConfigResult.Invalid(errors);
         }
@@ -98,8 +105,13 @@ public class ConfigService implements LoadConfigUseCase {
         return new ConfigResult.Ok(cfg);
     }
 
-    private static void checkRef(Path root, String key, ToolConfig tool, List<String> errors, List<Path> referenced) {
+    private static void checkRef(Path root, Path realRoot, String key, ToolConfig tool, List<String> errors, List<Path> referenced) {
         if (!tool.enabled() || tool.ref().startsWith(PRESET_PREFIX)) {
+            return;
+        }
+        Path real = confine(realRoot, tool.ref());
+        if (real == null) {
+            errors.add(key + ": path escapes repository: " + tool.ref());
             return;
         }
         Path p = root.resolve(tool.ref());
@@ -107,6 +119,42 @@ public class ConfigService implements LoadConfigUseCase {
             referenced.add(p);
         } else {
             errors.add(key + ": file not found: " + tool.ref());
+        }
+    }
+
+    private static String pomOf(String module) {
+        return module + "/pom.xml";
+    }
+
+    /**
+     * Returns the candidate (resolved against the real root) if it stays inside the root, else null.
+     * Rejects absolute refs and ".." escapes lexically, then follows symlinks of existing paths.
+     */
+    private static Path confine(Path realRoot, String ref) {
+        try {
+            Path rel = Path.of(ref);
+            if (rel.isAbsolute() || rel.getRoot() != null || ref.startsWith("/") || ref.startsWith("\\")) {
+                return null;
+            }
+            Path candidate = realRoot.resolve(rel).normalize();
+            if (!candidate.startsWith(realRoot)) {
+                return null;
+            }
+            if (Files.exists(candidate)) {
+                Path real = candidate.toRealPath();
+                return real.startsWith(realRoot) ? real : null;
+            }
+            return candidate;
+        } catch (InvalidPathException | IOException e) {
+            return null;
+        }
+    }
+
+    private static Path realPath(Path root) {
+        try {
+            return root.toRealPath();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
     }
 

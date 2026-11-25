@@ -9,6 +9,7 @@ import dev.qualitygate.shared.kernel.Severity;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -18,6 +19,9 @@ class ConfigServiceTest {
 
     @TempDir
     Path root;
+
+    @TempDir
+    Path outside;
 
     private void write(String rel, String content) throws IOException {
         Path p = root.resolve(rel);
@@ -135,5 +139,93 @@ class ConfigServiceTest {
         assertThat(ok(service.load(root)).hash()).isEqualTo(h1);
         write("config/checkstyle.xml", "<module name=\"B\"/>");
         assertThat(ok(service.load(root)).hash()).isNotEqualTo(h1);
+    }
+
+    private String errors(ConfigResult r) {
+        assertThat(r).isInstanceOf(ConfigResult.Invalid.class);
+        return String.join(" | ", ((ConfigResult.Invalid) r).errors());
+    }
+
+    private static String slashes(Path p) {
+        return p.toAbsolutePath().toString().replace(java.io.File.separatorChar, '/');
+    }
+
+    private void checkstyleRef(String ref) throws IOException {
+        write("server/pom.xml", "<project/>");
+        write(".quality.yml", """
+            quality:
+              java:
+                modules: [server]
+              checkstyle:
+                config: '%s'
+            """.formatted(ref));
+    }
+
+    @Test
+    void refWithDotDot_invalid() throws IOException {
+        Files.writeString(root.getParent().resolve("outside.xml"), "<module name=\"X\"/>");
+        checkstyleRef("../outside.xml");
+        assertThat(errors(service.load(root)))
+            .contains("checkstyle.config: path escapes repository: ../outside.xml");
+    }
+
+    @Test
+    void absoluteRef_invalid() throws IOException {
+        Path f = outside.resolve("c.xml");
+        Files.writeString(f, "<module name=\"X\"/>");
+        String ref = slashes(f);
+        checkstyleRef(ref);
+        assertThat(errors(service.load(root))).contains("checkstyle.config: path escapes repository: " + ref);
+    }
+
+    @Test
+    void symlinkEscape_invalid() throws IOException {
+        Path target = outside.resolve("c.xml");
+        Files.writeString(target, "<module name=\"X\"/>");
+        checkstyleRef("link.xml");
+        try {
+            Files.createSymbolicLink(root.resolve("link.xml"), target);
+        } catch (IOException | UnsupportedOperationException | SecurityException e) {
+            Assumptions.abort("cannot create symlinks here: " + e);
+        }
+        assertThat(errors(service.load(root))).contains("checkstyle.config: path escapes repository: link.xml");
+    }
+
+    @Test
+    void moduleWithDotDotOrAbsolute_invalid() throws IOException {
+        Files.createDirectories(root.getParent().resolve("other"));
+        Files.writeString(root.getParent().resolve("other/pom.xml"), "<project/>");
+        write(".quality.yml", """
+            quality:
+              java:
+                modules: ['../other']
+            """);
+        assertThat(errors(service.load(root))).contains("quality.java.modules: path escapes repository: ../other");
+
+        Files.writeString(outside.resolve("pom.xml"), "<project/>");
+        String abs = slashes(outside);
+        write(".quality.yml", """
+            quality:
+              java:
+                modules: ['%s']
+            """.formatted(abs));
+        assertThat(errors(service.load(root))).contains("quality.java.modules: path escapes repository: " + abs);
+    }
+
+    @Test
+    void qualityYmlSymlinkedOutside_invalid() throws IOException {
+        Path target = outside.resolve("q.yml");
+        Files.writeString(target, """
+            quality:
+              java:
+                modules: [server]
+            """);
+        write("server/pom.xml", "<project/>");
+        try {
+            Files.createSymbolicLink(root.resolve(".quality.yml"), target);
+        } catch (IOException | UnsupportedOperationException | SecurityException e) {
+            Assumptions.abort("cannot create symlinks here: " + e);
+        }
+        assertThat(errors(service.load(root))).contains(".quality.yml: path escapes repository");
     }
 }
