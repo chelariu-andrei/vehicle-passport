@@ -32,10 +32,10 @@ Priority: **P0** blocks release, **P1** before/soon after release, **P2** polish
 
 ## P1 — Romanian coverage gaps
 
-- [ ] English-only strings on new screens: server error messages (`errorMessage`), `ConsentGateScreen` 409 copy, `ProfileScreen` errors, `SupportScreen` API errors, `ErrorState` default copy, legal-document error states.
-- [ ] Vehicle / scans / passport / event screens still import `en` directly (out of scope of this plan).
+- [ ] English-only strings on new screens: `ConsentGateScreen` 409 copy, `ProfileScreen` errors, `SupportScreen` API errors, legal-document error states. (Done by the Romanian localization plan: `errorMessage` now follows the language, and `ErrorState` default copy. Check the remaining ones during its manual pass.)
+- [x] Vehicle / scans / passport / event screens still import `en` directly. Done: a lint rule now bans `en` outside `shared/i18n` and `shared/validation`.
 - [ ] Remove unused i18n keys `support.failed` / `support.unknown`; use `account.loadError` as ProfileScreen's error title.
-- [ ] `en.auth.and` builds sentences by concatenation; use one templated string per sentence.
+- [x] `en.auth.and` builds sentences by concatenation; use one templated string per sentence. Done: `auth.termsSentence` and `auth.continueSentence`.
 
 ## P2 — code quality and tests
 
