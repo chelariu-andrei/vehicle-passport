@@ -5,8 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { components } from '@/shared/api/generated/schema';
 import { Button, Icon, Skeleton, Text, tokens, useTheme } from '@/shared/design';
-import { useLocale, type Locale } from '@/shared/i18n';
-import { en } from '@/shared/i18n/en';
+import { useLocale, type Locale, useStrings } from '@/shared/i18n';
 
 import { useFuelStats } from '../api/useFuelStats';
 import { consumptionDelta, lastConsumptions, oldestFirst } from '../model/fuelCard';
@@ -15,7 +14,6 @@ import { savedSentence } from '../model/savedSentence';
 
 type FuelEntryResponse = components['schemas']['FuelEntryResponse'];
 
-const t = en.fuelLog.saved;
 const BAR_MIN = 24;
 const BAR_MAX = 60;
 
@@ -60,6 +58,8 @@ function FadeIn({ children, still }: { children: React.ReactNode; still: boolean
 }
 
 function Bars({ values, unit, locale }: { values: number[]; unit: string; locale: Locale }) {
+  const str = useStrings();
+  const t = str.fuelLog.saved;
   const { colors } = useTheme();
   const max = Math.max(...values);
   const min = Math.min(...values);
@@ -119,6 +119,8 @@ function Fact({ label, value, unit }: { label: string; value: string; unit: stri
  * stats (skeleton until then, left out if the refetch fails), so nothing here ever shows a made-up `0.0`.
  */
 export function SavedSheet({ vin, saved, kmSince, today, onDone, onHistory }: Props) {
+  const str = useStrings();
+  const t = str.fuelLog.saved;
   const { colors, scheme } = useTheme();
   const insets = useSafeAreaInsets();
   const { locale } = useLocale();
@@ -149,7 +151,7 @@ export function SavedSheet({ vin, saved, kmSince, today, onDone, onHistory }: Pr
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onDone}>
       <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: colors.scrim }}>
-        <Pressable accessibilityLabel={en.common.dismiss} style={{ flex: 1 }} onPress={onDone} />
+        <Pressable accessibilityLabel={str.common.dismiss} style={{ flex: 1 }} onPress={onDone} />
         <View
           testID="saved-sheet"
           accessibilityViewIsModal
@@ -195,7 +197,7 @@ export function SavedSheet({ vin, saved, kmSince, today, onDone, onHistory }: Pr
                     </Text>
                   </View>
                   {loading ? (
-                    <View accessible accessibilityLabel={en.common.loading} style={{ gap: tokens.space['space-3'] }}>
+                    <View accessible accessibilityLabel={str.common.loading} style={{ gap: tokens.space['space-3'] }}>
                       <Skeleton width={200} height={30} />
                       <Skeleton height={76} />
                     </View>

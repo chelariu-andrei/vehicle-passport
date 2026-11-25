@@ -6,9 +6,8 @@ import { formatLocalDate } from '@/features/event';
 import { useVehicle } from '@/features/vehicle';
 import { useRefetchOnFocus } from '@/shared/api';
 import { ActionBar, AppBar, Card, EmptyState, ErrorState, FilterChip, Icon, Screen, Skeleton, Text, tokens } from '@/shared/design';
-import { useLocale, type Locale } from '@/shared/i18n';
+import { useLocale, type Locale, useStrings } from '@/shared/i18n';
 import { formatMonth, formatNumber } from '@/shared/i18n/format';
-import { en } from '@/shared/i18n/en';
 
 import { useFuelEntries } from '../api/useFuelEntries';
 import { useFuelStats, type FuelPeriod, type FuelStats } from '../api/useFuelStats';
@@ -25,7 +24,6 @@ import { GradeComparisonCard } from './GradeComparisonCard';
 import { PeriodControl } from './PeriodControl';
 import { StatTile } from './StatTile';
 
-const s = en.fuelLog.stats;
 const decimal = (value: number, digits: number, locale: Locale) => formatNumber(locale, value, { minimumFractionDigits: digits, maximumFractionDigits: digits });
 const monthName = (isoDate: string, locale: Locale, style: 'short' | 'long') => formatMonth(locale, Number(isoDate.slice(5, 7)), style);
 
@@ -47,6 +45,8 @@ function Summary({
   locale: Locale;
   onOpenEntry(entryId: string): void;
 }) {
+  const str = useStrings();
+  const s = str.fuelLog.stats;
   const today = useMemo(() => formatLocalDate(new Date()), []);
   const current = stats.byFuelType.find((t) => t.fuelType === fuelType) ?? stats.byFuelType[0];
   const type: FuelEntryType = current?.fuelType ?? 'PETROL';
@@ -61,7 +61,7 @@ function Summary({
   const avg = current?.avgConsumption ?? null;
   const avgText = avg === null ? null : formatConsumption(avg, type, locale);
   const number = avg === null ? '' : decimal(avg, 1, locale);
-  const unitLabel = multiType ? `${consumptionUnit(type)} · ${en.fuelLog.type[type]}` : consumptionUnit(type);
+  const unitLabel = multiType ? `${consumptionUnit(type)} · ${str.fuelLog.type[type]}` : consumptionUnit(type);
   const previous = period === 'all' ? null : s.previousPeriod[period];
   const delta = previous === null ? null : consumptionDelta(avg, current?.previousAvgConsumption ?? null);
   const deltaText = delta && previous ? (delta.direction === 'less' ? s.deltaLess : s.deltaMore)(decimal(delta.amount, 1, locale), previous) : null;
@@ -103,7 +103,7 @@ function Summary({
           <Text color="ink-muted">{s.needsTanks}</Text>
         ) : (
           <>
-            <Text variant="display" accessibilityLabel={`${avgText}${multiType ? `, ${en.fuelLog.type[type]}` : ''}`}>
+            <Text variant="display" accessibilityLabel={`${avgText}${multiType ? `, ${str.fuelLog.type[type]}` : ''}`}>
               {number} <Text variant="label" color="ink-muted">{unitLabel}</Text>
             </Text>
             {deltaText ? (
@@ -183,6 +183,8 @@ function Summary({
 
 /** The fuel statistics and history of one car. */
 export function FuelScreen({ vin }: { vin: string }) {
+  const str = useStrings();
+  const s = str.fuelLog.stats;
   const router = useRouter();
   const { locale } = useLocale();
   const [period, setPeriod] = useState<FuelPeriod>('6m');
@@ -195,21 +197,21 @@ export function FuelScreen({ vin }: { vin: string }) {
 
   const add = () => router.push(`/vehicles/${vin}/fuel/new` as never);
   const openEntry = (entryId: string) => router.push(`/vehicles/${vin}/fuel/${entryId}` as never);
-  const fuelName = vehicle ? (en.fuelLog.type as Record<string, string | undefined>)[vehicle.fuel] : undefined;
+  const fuelName = vehicle ? (str.fuelLog.type as Record<string, string | undefined>)[vehicle.fuel] : undefined;
   const header = (
     <AppBar
       onBack={() => router.back()}
-      title={en.fuelLog.title}
+      title={str.fuelLog.title}
       subtitle={vehicle ? [`${vehicle.make} ${vehicle.model}`, fuelName].filter(Boolean).join(' · ') : undefined}
     />
   );
-  const footer = <ActionBar primary={{ title: en.fuelLog.addFuel, onPress: add }} />;
+  const footer = <ActionBar primary={{ title: str.fuelLog.addFuel, onPress: add }} />;
 
   if (stats.isError && !stats.data) {
     return (
       <Screen header={header} footer={footer}>
         <ErrorState
-          title={en.fuelLog.loadError}
+          title={str.fuelLog.loadError}
           onRetry={() => {
             void stats.refetch();
             if (entries.isError) void entries.refetch();
@@ -221,7 +223,7 @@ export function FuelScreen({ vin }: { vin: string }) {
   if (stats.isPending || entries.isPending) {
     return (
       <Screen header={header} footer={footer}>
-        <View accessible accessibilityLabel={en.common.loading} style={{ gap: tokens.space['space-3'] }}>
+        <View accessible accessibilityLabel={str.common.loading} style={{ gap: tokens.space['space-3'] }}>
           <Skeleton height={44} />
           <Skeleton height={200} />
           <Skeleton height={96} />
@@ -234,7 +236,7 @@ export function FuelScreen({ vin }: { vin: string }) {
   if (list.length === 0 && stats.data.entryCount === 0) {
     return (
       <Screen header={header} footer={footer}>
-        <EmptyState icon="fuel" title={en.fuelLog.empty.title} body={en.fuelLog.empty.body} />
+        <EmptyState icon="fuel" title={str.fuelLog.empty.title} body={str.fuelLog.empty.body} />
       </Screen>
     );
   }
@@ -249,7 +251,7 @@ export function FuelScreen({ vin }: { vin: string }) {
       {types.length > 1 ? (
         <View accessibilityLabel={s.fuelTypes} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space['space-2'] }}>
           {types.map((t) => (
-            <FilterChip key={t.fuelType} label={en.fuelLog.type[t.fuelType]} active={t.fuelType === shownType} onPress={() => setFuelType(t.fuelType)} />
+            <FilterChip key={t.fuelType} label={str.fuelLog.type[t.fuelType]} active={t.fuelType === shownType} onPress={() => setFuelType(t.fuelType)} />
           ))}
         </View>
       ) : null}
@@ -292,13 +294,13 @@ export function FuelScreen({ vin }: { vin: string }) {
       </Text>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={en.common.retry}
+        accessibilityLabel={str.common.retry}
         onPress={() => void (entries.hasNextPage ? entries.fetchNextPage() : entries.refetch())}
         hitSlop={8}
         style={{ minHeight: 44, justifyContent: 'center' }}
       >
         <Text variant="label" color="brand">
-          {en.common.retry}
+          {str.common.retry}
         </Text>
       </Pressable>
     </View>
@@ -317,7 +319,7 @@ export function FuelScreen({ vin }: { vin: string }) {
         renderItem={({ item }) => <FuelRow entry={item} locale={locale} onPress={() => openEntry(item.id)} />}
         ListHeaderComponent={top}
         ListEmptyComponent={
-          entries.isError ? <ErrorState title={en.fuelLog.loadError} onRetry={() => void entries.refetch()} /> : <Text color="ink-muted">{s.historyEmpty}</Text>
+          entries.isError ? <ErrorState title={str.fuelLog.loadError} onRetry={() => void entries.refetch()} /> : <Text color="ink-muted">{s.historyEmpty}</Text>
         }
         ListFooterComponent={footerRow}
         onEndReached={loadMore}

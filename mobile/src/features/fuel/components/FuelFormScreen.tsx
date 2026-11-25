@@ -7,8 +7,7 @@ import { useVehicle } from '@/features/vehicle';
 import { useErrorMessage, isApiError, useIsOnline } from '@/shared/api';
 import type { components } from '@/shared/api/generated/schema';
 import { ActionBar, AppBar, ConfirmSheet, ErrorState, FilterChip, Icon, Screen, Skeleton, Text, toast, tokens, useTheme } from '@/shared/design';
-import { useLocale } from '@/shared/i18n';
-import { en } from '@/shared/i18n/en';
+import { useLocale, useStrings } from '@/shared/i18n';
 import { useBack } from '@/shared/navigation/useBack';
 
 import { useAddFuelEntry } from '../api/useAddFuelEntry';
@@ -34,7 +33,6 @@ import { TankGauge } from './TankGauge';
 type VehicleFuel = components['schemas']['FuelType'];
 type FuelEntryResponse = components['schemas']['FuelEntryResponse'];
 
-const f = en.fuelLog.form;
 /** Windows shorter than this get the compact receipt and 44 pt keys (spec 4.12). */
 const COMPACT_HEIGHT = 700;
 
@@ -53,6 +51,8 @@ function RowsCard({ children }: { children: React.ReactNode }) {
 
 /** The optional details. A problem in them (the currency) shows here too, so a disabled Save always has a visible reason. */
 function DetailsRow({ problem, onPress }: { problem?: string; onPress(): void }) {
+  const str = useStrings();
+  const f = str.fuelLog.form;
   return (
     <Pressable
       accessibilityRole="button"
@@ -104,6 +104,8 @@ type FormProps = {
 };
 
 function Form({ vin, vehicleFuel, carLine, initial, original, lastKm, points, recent, today }: FormProps) {
+  const str = useStrings();
+  const f = str.fuelLog.form;
   const errorMessage = useErrorMessage();
   const { locale } = useLocale();
   const online = useIsOnline();
@@ -273,7 +275,7 @@ function Form({ vin, vehicleFuel, carLine, initial, original, lastKm, points, re
       header={
         <AppBar
           onBack={back}
-          title={original ? en.fuelLog.edit : en.fuelLog.addFuel}
+          title={original ? str.fuelLog.edit : str.fuelLog.addFuel}
           subtitle={carLine}
           right={<DateChip date={state.date} today={today} maxDate={maxDate} onOpen={elsewhere} onChange={changeDate} />}
         />
@@ -295,7 +297,7 @@ function Form({ vin, vehicleFuel, carLine, initial, original, lastKm, points, re
         active={pad}
         currency={state.currency}
         isElectric={isElectric}
-        fuelName={state.fuelType ? en.fuelLog.type[state.fuelType] : null}
+        fuelName={state.fuelType ? str.fuelLog.type[state.fuelType] : null}
         onSwitchFuel={choice.options.length > 1 ? switchFuel : undefined}
         onPick={pickAmount}
         compact={compact}
@@ -412,6 +414,8 @@ type Props = {
  * paging on until it turns up.
  */
 export function FuelFormScreen({ vin, entryId, vehicleFuel, vehicleFailed, onRetryVehicle }: Props) {
+  const str = useStrings();
+  const f = str.fuelLog.form;
   const back = useBack(`/vehicles/${vin}/fuel` as never);
   const vehicle = useVehicle(vin).data;
   const stats = useFuelStats(vin, 'all');
@@ -443,13 +447,13 @@ export function FuelFormScreen({ vin, entryId, vehicleFuel, vehicleFailed, onRet
   } else if (entryId !== undefined && entries.data && !entries.hasNextPage) {
     body = <Text accessibilityRole="alert">{f.notFound}</Text>;
   } else if (entries.isError && !entries.data) {
-    body = <ErrorState title={en.fuelLog.loadError} onRetry={() => void entries.refetch()} />;
+    body = <ErrorState title={str.fuelLog.loadError} onRetry={() => void entries.refetch()} />;
   } else {
     body = (
-      <View accessible accessibilityLabel={en.common.loading} style={{ gap: tokens.space['space-4'] }}>
+      <View accessible accessibilityLabel={str.common.loading} style={{ gap: tokens.space['space-4'] }}>
         {[0, 1, 2, 3].map((i) => <Skeleton key={i} height={48} />)}
       </View>
     );
   }
-  return <Screen header={<AppBar onBack={back} title={entryId === undefined ? en.fuelLog.addFuel : en.fuelLog.edit} />}>{body}</Screen>;
+  return <Screen header={<AppBar onBack={back} title={entryId === undefined ? str.fuelLog.addFuel : str.fuelLog.edit} />}>{body}</Screen>;
 }

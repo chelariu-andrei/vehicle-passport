@@ -1,9 +1,8 @@
 import { Pressable, View } from 'react-native';
 
 import { Text, tokens, useTheme } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
+import { useStrings } from '@/shared/i18n';
 
-const f = en.fuelLog.form;
 const SEGMENTS = 10;
 /** A partial fill-up draws the gauge half way; the exact level is not recorded. */
 const PARTIAL_LEVEL = 5;
@@ -14,6 +13,8 @@ const SEGMENT_HEIGHT = 22;
  * full tank and "Topped up partly"; for screen readers it is a switch labelled "Full tank".
  */
 export function TankGauge({ full, onChange }: { full: boolean; onChange(full: boolean): void }) {
+  const str = useStrings();
+  const f = str.fuelLog.form;
   const { colors } = useTheme();
   const level = full ? SEGMENTS : PARTIAL_LEVEL;
   return (

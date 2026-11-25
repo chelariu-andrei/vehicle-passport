@@ -1,11 +1,10 @@
 import { Pressable, View } from 'react-native';
 
 import { Field, Icon, MIN_TOUCH, Text, tokens, useTheme } from '@/shared/design';
-import { en } from '@/shared/i18n/en';
+import { useStrings } from '@/shared/i18n';
 
 import { formatKm } from '../model/fuelDisplay';
 
-const f = en.fuelLog.form;
 const ROW_MIN_HEIGHT = 60;
 /** The label column's width before the reading has to wrap under it. */
 const LABEL_BASIS = 140;
@@ -31,6 +30,8 @@ type Props = {
  * a numeric field for the real reading. With no reading at all the row is empty and says what it needs.
  */
 export function OdometerRow({ value, accepted, suggestion, editing, onEdit, onChangeText, onBlur, onAccept, error, helper }: Props) {
+  const str = useStrings();
+  const f = str.fuelLog.form;
   const { colors } = useTheme();
   if (editing) {
     return (

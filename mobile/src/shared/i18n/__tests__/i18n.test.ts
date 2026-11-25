@@ -79,3 +79,23 @@ describe('Romanian record counts', () => {
     expect([1, 2, 12, 20].map(ro.event!.presetMonths!)).toEqual(['1 lună', '2 luni', '12 luni', '20 de luni']);
   });
 });
+
+describe('Romanian fuel counts', () => {
+  const counts = [0, 1, 2, 19, 20, 101, 119, 120];
+  it('counts fill-ups in a period', () => {
+    expect(counts.map((n) => ro.fuelLog!.stats!.historyCount!(n, '6 luni'))).toEqual([
+      '0 alimentări în 6 luni',
+      '1 alimentare în 6 luni',
+      '2 alimentări în 6 luni',
+      '19 alimentări în 6 luni',
+      '20 de alimentări în 6 luni',
+      '101 alimentări în 6 luni',
+      '119 alimentări în 6 luni',
+      '120 de alimentări în 6 luni',
+    ]);
+  });
+
+  it('counts tanks of a grade', () => {
+    expect([1, 2, 19, 20].map(ro.fuelLog!.stats!.gradeTanks!)).toEqual(['1 rezervor', '2 rezervoare', '19 rezervoare', '20 de rezervoare']);
+  });
+});
