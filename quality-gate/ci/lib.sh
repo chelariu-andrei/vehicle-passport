@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Shared helpers for the quality-gate workflow. Source it; it defines functions only.
 
-# Runner image Java version for a project's Java version. Same rule as RunnerImage.tagFor (RunnerImageTest):
+# Runner image Java version for a project's Java version. Mirrors RunnerImage.tagFor of the app:
 # 8..21 -> 21, 22..25 -> 25; below 8, above 25 or non-numeric: no image (prints to stderr, returns 1).
 runner_java_for() {
     local v=${1-}
@@ -22,8 +22,10 @@ runner_java_for() {
     fi
 }
 
-# Java version of a checkout: quality.java.version in .quality.yml, else maven.compiler.release of server/pom.xml
-# (the default module), else 25 (ConfigService.DEFAULT_JAVA).
+# Java version of a checkout, as ConfigService decides it for this repository: quality.java.version in .quality.yml,
+# else the first <maven.compiler.release> or <release> of server/pom.xml (the module ConfigService detects here when
+# .quality.yml lists none), else 21 (ConfigService.DEFAULT_JAVA). Picks the runner image only; the gate itself reads
+# the version again from the config.
 qg_java_version() {
     local dir=$1 v=""
     if [ -f "$dir/.quality.yml" ]; then
@@ -34,9 +36,9 @@ qg_java_version() {
         ' "$dir/.quality.yml")
     fi
     if [ -z "$v" ] && [ -f "$dir/server/pom.xml" ]; then
-        v=$(sed -n 's:.*<maven.compiler.release>\([0-9][0-9]*\)</maven.compiler.release>.*:\1:p' "$dir/server/pom.xml" | head -n 1)
+        v=$(sed -n -E 's:.*<(maven\.compiler\.)?release>[[:space:]]*([0-9]+)[[:space:]]*</.*:\2:p' "$dir/server/pom.xml" | head -n 1)
     fi
-    echo "${v:-25}"
+    echo "${v:-21}"
 }
 
 # toolset.version from a checkout's quality-gate/ (the version that keys the image and Maven caches).

@@ -44,7 +44,10 @@ if declare -F qg_java_version >/dev/null; then
     printf '<project><properties><maven.compiler.release>21</maven.compiler.release></properties></project>' > "$tmp/c2/server/pom.xml"
     assert_eq "yml java version" 22 "$(qg_java_version "$tmp/c1")"
     assert_eq "pom release fallback" 21 "$(qg_java_version "$tmp/c2")"
-    assert_eq "default" 25 "$(qg_java_version "$tmp/c3")"
+    assert_eq "default (ConfigService.DEFAULT_JAVA)" 21 "$(qg_java_version "$tmp/c3")"
+    mkdir -p "$tmp/c4/server"
+    printf '<project><build><plugins><plugin><configuration><release>17</release></configuration></plugin></plugins></build></project>' > "$tmp/c4/server/pom.xml"
+    assert_eq "pom <release> fallback (same regex as ConfigService)" 17 "$(qg_java_version "$tmp/c4")"
 else
     bad "qg_java_version is not defined"
 fi
@@ -86,28 +89,96 @@ assert_eq "relevance bad ref fails" 1 "$([ "$rc" -ne 0 ] && echo 1 || echo 0)"
 # --- post-check-run.sh -------------------------------------------------------------------------------------------
 chk=$tmp/check
 mkdir -p "$chk"
-echo '{"name":"Quality Gate (CI)"}' > "$chk/create.json"
-for n in 1 2 3 10; do echo "{\"n\":$n}" > "$chk/update-$n.json"; done
-echo '{"status":"completed"}' > "$chk/final.json"
-dry=$(DRY_RUN=1 bash "$ci/post-check-run.sh" "$chk" o/r abc123 2>&1) && rc=0 || rc=$?
+sha=0123456789abcdef0123456789abcdef01234567
+echo '{"name":"Quality Gate (CI)","output":{"title":"T","summary":"running"}}' > "$chk/create.json"
+ann='{"path":"server/A.java","start_line":2,"end_line":2,"annotation_level":"failure","title":"t","message":"m"}'
+for n in 1 2 3 10; do
+    echo "{\"output\":{\"title\":\"T\",\"summary\":\"S\",\"annotations\":[$ann]}}" > "$chk/update-$n.json"
+done
+echo '{"status":"completed","conclusion":"success","output":{"title":"T","summary":"S"}}' > "$chk/final.json"
+dry=$(DRY_RUN=1 bash "$ci/post-check-run.sh" "$chk" o/r "$sha" 0 2>&1) && rc=0 || rc=$?
 assert_eq "dry run exit" 0 "$rc"
-order=$(printf '%s\n' "$dry" | sed -n 's/.*\(create\|update-[0-9]*\|final\)\.json.*/\1/p' | paste -sd, -)
+order=$(printf '%s\n' "$dry" | grep -v '^  body:' | sed -n 's/.*\(create\|update-[0-9]*\|final\)\.json.*/\1/p' | paste -sd, -)
 assert_eq "call order (numeric)" "create,update-1,update-2,update-3,update-10,final" "$order"
 assert_contains "dry run POST" "POST /repos/o/r/check-runs" "$dry"
 assert_contains "dry run PATCH" "PATCH /repos/o/r/check-runs/" "$dry"
+# bodies <dry-run output>: the request bodies, one per line, in call order
+bodies() { printf '%s\n' "$1" | sed -n 's/^  body: //p'; }
+field() { printf '%s' "$1" | jq -r "$2"; }
 
-nt=$(env -u GH_TOKEN bash "$ci/post-check-run.sh" "$chk" o/r abc123 2>&1) && rc=0 || rc=$?
+# The container can rewrite out/check: name, head_sha, status, conclusion and unknown keys are never taken from it.
+forged=$tmp/forged
+mkdir -p "$forged"
+echo '{"name":"Other check","head_sha":"ffffffffffffffffffffffffffffffffffffffff","status":"completed","conclusion":"success","details_url":"https://evil","output":{"title":"T","summary":"S","images":[{"x":1}]}}' > "$forged/create.json"
+echo '{"name":"x","conclusion":"success","output":{"title":"T","summary":"S","annotations":[{"path":"a","start_line":3,"end_line":1,"annotation_level":"bogus","message":"m","raw_details":"r"},{"path":7,"start_line":1,"message":"m"},"junk",{"path":"b","start_line":1.5,"message":"m"}]}}' > "$forged/update-1.json"
+echo '{"status":"completed","conclusion":"success","output":{"title":"T","summary":"S"}}' > "$forged/final.json"
+fb=$(bodies "$(DRY_RUN=1 bash "$ci/post-check-run.sh" "$forged" o/r "$sha" 1 2>&1)")
+create_b=$(printf '%s\n' "$fb" | sed -n 1p)
+update_b=$(printf '%s\n' "$fb" | sed -n 2p)
+final_b=$(printf '%s\n' "$fb" | sed -n 3p)
+assert_eq "forged name ignored" "Quality Gate (CI)" "$(field "$create_b" .name)"
+assert_eq "forged head_sha ignored" "$sha" "$(field "$create_b" .head_sha)"
+assert_eq "create status in_progress" in_progress "$(field "$create_b" .status)"
+assert_eq "create has only known keys" "head_sha,name,output,status" "$(field "$create_b" 'keys | join(",")')"
+assert_eq "create output only title/summary" "summary,title" "$(field "$create_b" '.output | keys | join(",")')"
+assert_eq "update has only output" output "$(field "$update_b" 'keys | join(",")')"
+assert_eq "invalid annotations dropped" 1 "$(field "$update_b" '.output.annotations | length')"
+assert_eq "annotation keys whitelisted" "annotation_level,end_line,message,path,start_line" \
+    "$(field "$update_b" '.output.annotations[0] | keys | join(",")')"
+assert_eq "unknown level becomes warning" warning "$(field "$update_b" '.output.annotations[0].annotation_level')"
+assert_eq "end_line not before start_line" 3 "$(field "$update_b" '.output.annotations[0].end_line')"
+assert_eq "forged conclusion ignored (rc 1)" failure "$(field "$final_b" .conclusion)"
+assert_eq "final has only known keys" "conclusion,output,status" "$(field "$final_b" 'keys | join(",")')"
+
+# The conclusion comes from the exit-code argument only.
+for pair in 0:success 1:failure 2:failure 3:neutral 4:neutral 7:failure x:failure none:failure; do
+    code=${pair%%:*} want=${pair##*:}
+    got=$(bodies "$(DRY_RUN=1 bash "$ci/post-check-run.sh" "$forged" o/r "$sha" "$code" 2>&1)" | tail -n 1)
+    assert_eq "exit code '$code' -> $want" "$want" "$(field "$got" .conclusion)"
+done
+
+# Caps: at most 10 update files, 50 annotations each, long strings truncated.
+cap=$tmp/cap
+mkdir -p "$cap"
+cp "$chk/create.json" "$chk/final.json" "$cap/"
+long=$(printf '%5000s' '' | tr ' ' x)
+many=$(for i in $(seq 1 70); do printf '{"path":"p","start_line":%d,"message":"%s","title":"%s"},' "$i" "$long" "$long"; done)
+for n in $(seq 1 12); do
+    echo "{\"output\":{\"title\":\"T\",\"summary\":\"S\",\"annotations\":[${many%,}]}}" > "$cap/update-$n.json"
+done
+co=$(DRY_RUN=1 bash "$ci/post-check-run.sh" "$cap" o/r "$sha" 0 2>&1)
+assert_eq "at most 10 updates" 10 "$(printf '%s\n' "$co" | grep -c '^PATCH .*update-')"
+cb=$(bodies "$co" | sed -n 2p)
+assert_eq "at most 50 annotations per update" 50 "$(field "$cb" '.output.annotations | length')"
+assert_eq "annotation message capped" 4000 "$(field "$cb" '.output.annotations[0].message | length')"
+assert_eq "annotation title capped" 255 "$(field "$cb" '.output.annotations[0].title | length')"
+
+bs=$(DRY_RUN=1 bash "$ci/post-check-run.sh" "$chk" o/r abc123 0 2>&1) && rc=0 || rc=$?
+assert_eq "short sha exit" 0 "$rc"
+assert_contains "short sha warning" "::warning" "$bs"
+assert_eq "short sha: nothing sent" 0 "$(printf '%s\n' "$bs" | grep -c '^POST')"
+mkdir -p "$tmp/badjson"
+echo 'not json' > "$tmp/badjson/create.json"
+cp "$chk/final.json" "$tmp/badjson/"
+bj=$(DRY_RUN=1 bash "$ci/post-check-run.sh" "$tmp/badjson" o/r "$sha" 0 2>&1)
+assert_contains "invalid create.json warning" "::warning" "$bj"
+assert_eq "invalid create.json: nothing sent" 0 "$(printf '%s\n' "$bj" | grep -c '^POST')"
+ua=$(bash "$ci/post-check-run.sh" "$chk" o/r "$sha" 2>&1) && rc=0 || rc=$?
+assert_eq "missing exit-code argument exit" 0 "$rc"
+assert_contains "missing exit-code argument usage" "usage" "$ua"
+
+nt=$(env -u GH_TOKEN bash "$ci/post-check-run.sh" "$chk" o/r "$sha" 0 2>&1) && rc=0 || rc=$?
 assert_eq "no token exit" 0 "$rc"
 assert_contains "no token warning" "::warning" "$nt"
 
 mkdir -p "$tmp/empty"
-ne=$(DRY_RUN=1 bash "$ci/post-check-run.sh" "$tmp/empty" o/r abc123 2>&1) && rc=0 || rc=$?
+ne=$(DRY_RUN=1 bash "$ci/post-check-run.sh" "$tmp/empty" o/r "$sha" 0 2>&1) && rc=0 || rc=$?
 assert_eq "missing create.json exit" 0 "$rc"
 assert_contains "missing create.json warning" "::warning" "$ne"
 
 mkdir -p "$tmp/nofinal"
 cp "$chk/create.json" "$tmp/nofinal/"
-nf=$(DRY_RUN=1 bash "$ci/post-check-run.sh" "$tmp/nofinal" o/r abc123 2>&1) && rc=0 || rc=$?
+nf=$(DRY_RUN=1 bash "$ci/post-check-run.sh" "$tmp/nofinal" o/r "$sha" 0 2>&1) && rc=0 || rc=$?
 assert_eq "incomplete set exit" 0 "$rc"
 assert_contains "incomplete set warning (no final.json)" "::warning" "$nf"
 
@@ -115,7 +186,7 @@ assert_contains "incomplete set warning (no final.json)" "::warning" "$nf"
 mkdir -p "$tmp/fakebin"
 printf '#!/bin/sh\nprintf "boom ::error::injected\nsecond line\n" >&2\nexit 1\n' > "$tmp/fakebin/gh"
 chmod +x "$tmp/fakebin/gh"
-fw=$(PATH="$tmp/fakebin:$PATH" GH_TOKEN=x bash "$ci/post-check-run.sh" "$chk" o/r abc123 2>&1) && rc=0 || rc=$?
+fw=$(PATH="$tmp/fakebin:$PATH" GH_TOKEN=x bash "$ci/post-check-run.sh" "$chk" o/r "$sha" 0 2>&1) && rc=0 || rc=$?
 assert_eq "gh failure exit" 0 "$rc"
 assert_contains "gh failure includes stderr" "boom" "$fw"
 assert_eq "gh failure warning is one line" 1 "$(printf '%s\n' "$fw" | wc -l | tr -d ' ')"
@@ -132,6 +203,13 @@ if [ -f "$wf" ]; then
     assert_eq "base worktree is never mounted" 0 "$(grep -c 'cd \.\. && pwd)/base:' "$wf")"
     assert_eq "publish uses the pre-copied script" 1 "$(grep -c 'qg-scripts/post-check-run.sh' "$wf")"
     assert_eq "merge_group trigger present" 1 "$(grep -c '^  merge_group:' "$wf")"
+    assert_eq "gate job is the unique required context" 1 "$(grep -c '^    name: quality-gate$' "$wf")"
+    assert_eq "stale merge-base refused when base has the gate" 1 \
+        "$(grep -c 'git cat-file -e "origin/$BASE_REF:quality-gate/ci/lib.sh"' "$wf")"
+    assert_eq "exit code read from the rc file, not a step output" 0 "$(grep -c 'RC: \${{ steps.qg.outputs.rc' "$wf")"
+    assert_eq "publish and apply read the rc file" 2 "$(grep -c 'cat "\$RUNNER_TEMP/qg-rc"' "$wf")"
+    assert_eq "publish passes the exit code" 1 "$(grep -c 'post-check-run.sh" .* "\$rc"' "$wf")"
+    assert_eq "artifact re-upload overwrites" 1 "$(grep -c 'overwrite: true' "$wf")"
 else
     bad "workflow file missing"
 fi
