@@ -8,6 +8,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -101,6 +102,107 @@ class LocalProcessMavenRunnerTest {
         assertThat(r.exitCode()).isEqualTo(1);
     }
 
+    @Test
+    void hugeOutput_fullLogBounded_tailIntact() {
+        FakeProcess p = new FakeProcess("", 0, true);
+        p.stream = new LineGenerator(12L * 1024 * 1024, "line");
+        MavenResult r = new LocalProcessMavenRunner(Map.of(), new FakeLauncher(p))
+                .run(WORKDIR, List.of("verify"), Duration.ofSeconds(5));
+
+        assertThat(r.fullLog().length()).isLessThan(4 * 1024 * 1024 + 200);
+        assertThat(r.fullLog()).contains("bytes truncated");
+        assertThat(r.logTail100().split("\n")).hasSize(100);
+        assertThat(r.logTail100()).endsWith("line");
+        assertThat(r.fullLog()).endsWith("line");
+    }
+
+    @Test
+    void singleHugeLineWithoutNewline_truncated_noOom() {
+        FakeProcess p = new FakeProcess("", 0, true);
+        p.stream = new LineGenerator(20L * 1024 * 1024, null);
+        MavenResult r = new LocalProcessMavenRunner(Map.of(), new FakeLauncher(p))
+                .run(WORKDIR, List.of("verify"), Duration.ofSeconds(5));
+
+        assertThat(r.fullLog().length()).isLessThanOrEqualTo(64 * 1024);
+        assertThat(r.logTail100().length()).isLessThanOrEqualTo(64 * 1024);
+    }
+
+    @Test
+    void fewerThan100Lines_tailHasAll_noPhantomEmptyLine() {
+        FakeLauncher launcher = new FakeLauncher(new FakeProcess("a\nb\nc\n", 0, true));
+        MavenResult r = new LocalProcessMavenRunner(Map.of(), launcher)
+                .run(WORKDIR, List.of("verify"), Duration.ofSeconds(5));
+        assertThat(r.logTail100()).isEqualTo("a\nb\nc");
+        assertThat(r.fullLog()).isEqualTo("a\nb\nc");
+    }
+
+    @Test
+    void noParentHome_usesFreshPerRunDirectory_deletedAfterRun() throws Exception {
+        FakeLauncher launcher = new FakeLauncher(new FakeProcess("ok", 0, true));
+        new LocalProcessMavenRunner(Map.of(), launcher).run(WORKDIR, List.of("verify"), Duration.ofSeconds(5));
+        new LocalProcessMavenRunner(Map.of(), launcher).run(WORKDIR, List.of("verify"), Duration.ofSeconds(5));
+
+        assertThat(launcher.homes).hasSize(2);
+        assertThat(launcher.homes.get(0)).isNotEqualTo(launcher.homes.get(1));
+        assertThat(launcher.homes).allSatisfy(h -> assertThat(Files.exists(Path.of(h))).isFalse());
+        assertThat(launcher.homeExistedAtStart).containsOnly(true);
+        assertThat(launcher.homes.get(0)).isNotEqualTo(System.getProperty("java.io.tmpdir"));
+    }
+
+    @Test
+    void env_posixKeysAreCaseSensitive_noDuplicateCaseKeys() {
+        Map<String, String> parent = new LinkedHashMap<>();
+        parent.put("PATH", "/bin");
+        parent.put("Path", "/other");
+        FakeLauncher launcher = new FakeLauncher(new FakeProcess("ok", 0, true));
+        new LocalProcessMavenRunner(parent, launcher).run(WORKDIR, List.of("v"), Duration.ofSeconds(5));
+        assertThat(launcher.builder.environment().keySet().stream().filter(k -> k.equalsIgnoreCase("path")))
+                .hasSize(1);
+    }
+
+    private static final class LineGenerator extends InputStream {
+        private final long total;
+        private final String lastLine;
+        private long pos;
+        private long n;
+        private byte[] cur = new byte[0];
+        private int ci;
+
+        LineGenerator(long total, String lastLine) {
+            this.total = total;
+            this.lastLine = lastLine;
+        }
+
+        @Override
+        public int read() {
+            if (cur == null) {
+                return -1;
+            }
+            if (ci >= cur.length) {
+                if (pos >= total) {
+                    if (lastLine == null) {
+                        cur = null;
+                        return -1;
+                    }
+                    cur = lastLine.getBytes(StandardCharsets.UTF_8);
+                    ci = 0;
+                    pos = Long.MIN_VALUE;
+                    return read();
+                }
+                if (pos == Long.MIN_VALUE) {
+                    cur = null;
+                    return -1;
+                }
+                cur = lastLine == null
+                        ? new byte[] {'x'}
+                        : ("filler line number " + (n++) + "\n").getBytes(StandardCharsets.UTF_8);
+                ci = 0;
+                pos += cur.length;
+            }
+            return cur[ci++];
+        }
+    }
+
     private static ProcessHandle handle(String name, List<String> events) {
         return (ProcessHandle) Proxy.newProxyInstance(
                 ProcessHandle.class.getClassLoader(), new Class<?>[] {ProcessHandle.class}, (p, m, a) -> {
@@ -125,6 +227,8 @@ class LocalProcessMavenRunnerTest {
     private static final class FakeLauncher implements ProcessLauncher {
         final Process process;
         ProcessBuilder builder;
+        final List<String> homes = new ArrayList<>();
+        final List<Boolean> homeExistedAtStart = new ArrayList<>();
 
         FakeLauncher(Process process) {
             this.process = process;
@@ -133,6 +237,9 @@ class LocalProcessMavenRunnerTest {
         @Override
         public Process start(ProcessBuilder b) {
             this.builder = b;
+            String h = b.environment().get("HOME");
+            homes.add(h);
+            homeExistedAtStart.add(Files.isDirectory(Path.of(h)));
             return process;
         }
     }
@@ -143,6 +250,7 @@ class LocalProcessMavenRunnerTest {
         final boolean finishes;
         List<String> events = new ArrayList<>();
         List<ProcessHandle> descendantHandles = List.of();
+        InputStream stream;
 
         FakeProcess(String output, int exit, boolean finishes) {
             this.output = output;
@@ -157,7 +265,7 @@ class LocalProcessMavenRunnerTest {
 
         @Override
         public InputStream getInputStream() {
-            return new ByteArrayInputStream(output.getBytes(StandardCharsets.UTF_8));
+            return stream != null ? stream : new ByteArrayInputStream(output.getBytes(StandardCharsets.UTF_8));
         }
 
         @Override
