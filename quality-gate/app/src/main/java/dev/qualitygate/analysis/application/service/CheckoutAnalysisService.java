@@ -265,7 +265,10 @@ public class CheckoutAnalysisService implements AnalyzeCheckoutUseCase {
             if (step.stderrIsError() && !r.stderr().isBlank()) {
                 return tool + " reported errors: " + firstChars(r.stderr());
             }
-            Files.writeString(report, r.stdout(), StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
+            // A tool that writes its report itself (osv-scanner --output-file) keeps it; otherwise standard output is it.
+            if (!Files.exists(report, LinkOption.NOFOLLOW_LINKS)) {
+                Files.writeString(report, r.stdout(), StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
+            }
             return null;
         } catch (IOException | RuntimeException e) {
             return tool + " could not run: " + e.getMessage();
