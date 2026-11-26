@@ -378,11 +378,175 @@ class CheckoutAnalysisServiceTest {
     }
 
     @Test
+    void committedReports_discardedBeforeMaven_runWritingNoReports_failed() throws IOException {
+        // A PR commits clean reports and moves <build><directory> (or skips the plugin in its <configuration>):
+        // Maven writes nothing under target/, and the committed reports must never be parsed.
+        Path head = checkout("a", "head");
+        Path target = head.resolve("server/target");
+        plantCleanReports(target);
+        FakeRunner runner = FakeRunner.failing(new MavenRunnerPort.MavenResult(0, false, "BUILD SUCCESS", "full"));
+
+        CheckoutAnalysis result = service(runner).analyze(head, cfg(true));
+
+        assertThat(result.buildSucceeded()).isFalse();
+        assertThat(result.error()).contains("checkstyle").contains("no report").contains("server");
+        assertThat(result.findings()).isEmpty();
+        assertThat(runner.targetPresentAtRun).containsExactly(false);
+        assertThat(target).doesNotExist();
+    }
+
+    @Test
+    void committedTargets_removedBeforeEveryModuleRun() throws IOException {
+        Path head = checkout("a", "head");
+        Files.createDirectories(head.resolve("other/src/main/java"));
+        Files.writeString(head.resolve("other/src/main/java/O.java"), "int o;\n");
+        plantCleanReports(head.resolve("server/target"));
+        plantCleanReports(head.resolve("other/target"));
+        FakeRunner runner = FakeRunner.ok();
+
+        CheckoutAnalysis result = service(runner).analyze(head, cfg(true, "server", "other"));
+
+        assertThat(result.buildSucceeded()).isTrue();
+        assertThat(runner.targetPresentAtRun).containsExactly(false, false);
+        assertThat(result.findings().stream().filter(f -> f.raw().tool().equals("checkstyle"))).hasSize(54);
+    }
+
+    @Test
+    void targetSymlinkOutOfModule_linkRemoved_outsideFilesUntouched() throws IOException {
+        Path head = checkout("a", "head");
+        Path outside = Files.createDirectories(tmp.resolve("outside-target"));
+        plantCleanReports(outside);
+        Path target = head.resolve("server/target");
+        try {
+            Files.createSymbolicLink(target, outside);
+        } catch (IOException | UnsupportedOperationException | SecurityException e) {
+            Assumptions.abort("symbolic links are not available: " + e);
+        }
+        FakeRunner runner = FakeRunner.failing(new MavenRunnerPort.MavenResult(0, false, "BUILD SUCCESS", "full"));
+
+        CheckoutAnalysis result = service(runner).analyze(head, cfg(true));
+
+        assertThat(result.buildSucceeded()).isFalse();
+        assertThat(result.error()).contains("no report");
+        assertThat(Files.exists(target, java.nio.file.LinkOption.NOFOLLOW_LINKS)).isFalse();
+        assertThat(outside.resolve("checkstyle-result.xml")).exists();
+        assertThat(outside.resolve("surefire-reports/TEST-Clean.xml")).exists();
+    }
+
+    @Test
+    void symlinkInsideTarget_removedWithoutFollowing() throws IOException {
+        Path head = checkout("a", "head");
+        Path outside = Files.createDirectories(tmp.resolve("outside-reports"));
+        Files.writeString(outside.resolve("TEST-Clean.xml"), CLEAN_SUREFIRE);
+        Files.writeString(outside.resolve("keep.txt"), "victim");
+        Path target = Files.createDirectories(head.resolve("server/target"));
+        try {
+            Files.createSymbolicLink(target.resolve("surefire-reports"), outside);
+            Files.createSymbolicLink(target.resolve("checkstyle-result.xml"), outside.resolve("keep.txt"));
+        } catch (IOException | UnsupportedOperationException | SecurityException e) {
+            Assumptions.abort("symbolic links are not available: " + e);
+        }
+        FakeRunner runner = FakeRunner.ok();
+
+        CheckoutAnalysis result = service(runner).analyze(head, cfg(true));
+
+        assertThat(result.buildSucceeded()).isTrue();
+        assertThat(runner.targetPresentAtRun).containsExactly(false);
+        assertThat(outside.resolve("TEST-Clean.xml")).hasContent(CLEAN_SUREFIRE);
+        assertThat(outside.resolve("keep.txt")).hasContent("victim");
+    }
+
+    @Test
+    void windowsJunctionAtTarget_removedWithoutFollowing() throws IOException, InterruptedException {
+        Assumptions.assumeTrue(System.getProperty("os.name", "").startsWith("Windows"), "junctions are Windows-only");
+        Path head = checkout("a", "head");
+        Path outside = Files.createDirectories(tmp.resolve("junction-target"));
+        plantCleanReports(outside);
+        Path target = head.resolve("server/target");
+        Process mklink = new ProcessBuilder("cmd", "/c", "mklink", "/J", target.toString(), outside.toString())
+                .redirectErrorStream(true).start();
+        mklink.getInputStream().readAllBytes();
+        Assumptions.assumeTrue(mklink.waitFor() == 0 && Files.isDirectory(target), "mklink /J failed");
+        FakeRunner runner = FakeRunner.failing(new MavenRunnerPort.MavenResult(0, false, "BUILD SUCCESS", "full"));
+
+        CheckoutAnalysis result = service(runner).analyze(head, cfg(true));
+
+        assertThat(result.buildSucceeded()).isFalse();
+        assertThat(result.error()).contains("no report");
+        assertThat(Files.exists(target, java.nio.file.LinkOption.NOFOLLOW_LINKS)).isFalse();
+        assertThat(outside.resolve("checkstyle-result.xml")).exists();
+        assertThat(outside.resolve("surefire-reports/TEST-Clean.xml")).exists();
+    }
+
+    @Test
+    void committedTargetUndeletable_failedWithoutRunningMaven() throws IOException {
+        Path head = checkout("a", "head");
+        Path target = head.resolve("server/target");
+        plantCleanReports(target);
+        Path report = target.resolve("checkstyle-result.xml");
+        Runnable restore = makeUndeletable(target, report);
+        try {
+            Assumptions.assumeTrue(!deletable(target, report), "the file system lets this user delete it anyway");
+            FakeRunner runner = FakeRunner.ok();
+
+            CheckoutAnalysis result = service(runner).analyze(head, cfg(true));
+
+            assertThat(result.buildSucceeded()).isFalse();
+            assertThat(result.error()).contains("Cannot remove").contains("server/target");
+            assertThat(result.findings()).isEmpty();
+            assertThat(runner.calls).isEmpty();
+        } finally {
+            restore.run();
+        }
+    }
+
+    private static final String CLEAN_CHECKSTYLE = "<checkstyle version=\"14.4.0\"></checkstyle>";
+    private static final String CLEAN_SUREFIRE = "<testsuite name=\"Clean\" tests=\"1\" failures=\"0\" errors=\"0\">"
+            + "<testcase name=\"ok\" classname=\"Clean\"/></testsuite>";
+
+    private static void plantCleanReports(Path target) throws IOException {
+        Files.createDirectories(target.resolve("surefire-reports"));
+        Files.writeString(target.resolve("checkstyle-result.xml"), CLEAN_CHECKSTYLE);
+        Files.writeString(target.resolve("surefire-reports/TEST-Clean.xml"), CLEAN_SUREFIRE);
+    }
+
+    /** Read-only DOS attribute on Windows, a non-writable parent directory on POSIX; returns the undo. */
+    private static Runnable makeUndeletable(Path dir, Path file) throws IOException {
+        if (dir.getFileSystem().supportedFileAttributeViews().contains("posix")) {
+            Set<java.nio.file.attribute.PosixFilePermission> before = Files.getPosixFilePermissions(dir);
+            Files.setPosixFilePermissions(dir, java.nio.file.attribute.PosixFilePermissions.fromString("r-xr-xr-x"));
+            return () -> {
+                try {
+                    Files.setPosixFilePermissions(dir, before);
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            };
+        }
+        Files.setAttribute(file, "dos:readonly", true);
+        return () -> {
+            try {
+                Files.setAttribute(file, "dos:readonly", false);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        };
+    }
+
+    /** Probes with a sibling file whether deleting in {@code dir} is really refused (e.g. not when running as root). */
+    private static boolean deletable(Path dir, Path file) {
+        if (!dir.getFileSystem().supportedFileAttributeViews().contains("posix")) {
+            return false; // a read-only file cannot be deleted on Windows
+        }
+        return Files.isWritable(dir);
+    }
+
+    @Test
     void spotbugsWithoutReport_compiledClassesPresent_failed() throws IOException {
         Path head = checkout("a", "head");
-        Files.createDirectories(head.resolve("other/target/classes/x"));
-        Files.write(head.resolve("other/target/classes/x/A.class"), new byte[] {(byte) 0xCA, (byte) 0xFE});
+        Files.createDirectories(head.resolve("other"));
         FakeRunner runner = FakeRunner.ok();
+        runner.classesInModule = "other"; // the build compiles classes, SpotBugs should have read them
         runner.omit = Set.of("checkstyle", "surefire");
 
         // no Java sources in "other" (Checkstyle and surefire are exempt there), but classes SpotBugs should have read
@@ -664,6 +828,10 @@ class CheckoutAnalysisServiceTest {
         Set<String> omit = Set.of();
         /** Module in which no report at all is written. */
         String omitInModule;
+        /** Module in whose target/classes the run writes a class file. */
+        String classesInModule;
+        /** Per call: whether {@code <module>/target} existed when Maven started. */
+        final List<Boolean> targetPresentAtRun = new ArrayList<>();
 
         private FakeRunner(MavenResult result, boolean writeReports) {
             this.result = result;
@@ -689,6 +857,16 @@ class CheckoutAnalysisServiceTest {
             timeouts.add(timeout);
             String pom = argv.get(argv.indexOf("-f") + 1);
             String module = pom.equals("pom.xml") ? "." : pom.substring(0, pom.length() - "/pom.xml".length());
+            targetPresentAtRun.add(Files.exists(workdir.resolve(module).resolve("target"),
+                    java.nio.file.LinkOption.NOFOLLOW_LINKS));
+            if (module.equals(classesInModule)) {
+                try {
+                    Path classes = Files.createDirectories(workdir.resolve(module).resolve("target/classes/x"));
+                    Files.write(classes.resolve("A.class"), new byte[] {(byte) 0xCA, (byte) 0xFE});
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            }
             if (module.equals(failModule)) {
                 return new MavenResult(1, false, "BUILD FAILURE", "full");
             }

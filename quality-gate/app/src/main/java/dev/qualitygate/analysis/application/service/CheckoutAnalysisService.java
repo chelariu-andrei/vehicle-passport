@@ -46,7 +46,11 @@ import java.util.stream.Stream;
 
 /**
  * Builds and analyzes one checkout: Maven per module, report parsing, fingerprints, snippets and KLOC. Nothing is
- * persisted, and nothing is written in the checkout except {@code .qg/settings.xml}.
+ * persisted, and nothing is written in the checkout except {@code .qg/settings.xml} (and {@code .qg/effective/}).
+ *
+ * <p>Every report lies under {@code <module>/target/}. That directory is PR-controlled before Maven runs (it can be
+ * committed), so it is deleted before each module's run, without following symbolic links or junctions: only reports
+ * that the run itself wrote are ever parsed. Failing to delete it fails the analysis.
  */
 @ApplicationScoped
 public class CheckoutAnalysisService implements AnalyzeCheckoutUseCase {
@@ -56,6 +60,8 @@ public class CheckoutAnalysisService implements AnalyzeCheckoutUseCase {
     private static final String QG_DIR = ".qg";
     private static final String EFFECTIVE_DIR = "effective";
     private static final String PRESET_PREFIX = "preset:";
+    /** The module-relative directory every analyzer report lives in; deleted before each Maven run. */
+    private static final String REPORT_DIR = "target";
     private static final long MAX_RULE_FILE_BYTES = 5L * 1024 * 1024;
     private static final List<String> TEST_SOURCE_SUFFIXES = List.of(".java", ".kt", ".groovy", ".scala");
 
@@ -75,6 +81,14 @@ public class CheckoutAnalysisService implements AnalyzeCheckoutUseCase {
     /** The runner is resolved per analysis, so an application without a runner bean still starts. */
     CheckoutAnalysisService(List<AnalyzerPort> analyzers, Supplier<MavenRunnerPort> runner, ToolsetPort toolsetPort,
                             FingerprintPort fingerprinter, Duration timeout) {
+        for (AnalyzerPort analyzer : analyzers) {
+            for (String glob : analyzer.reportGlobs()) {
+                if (!glob.startsWith(REPORT_DIR + "/")) {
+                    throw new IllegalArgumentException(analyzer.tool() + " report glob outside " + REPORT_DIR
+                            + "/ (it would not be cleared before Maven runs): " + glob);
+                }
+            }
+        }
         this.analyzers = List.copyOf(analyzers);
         this.runner = runner;
         this.toolsetPort = toolsetPort;
@@ -107,6 +121,14 @@ public class CheckoutAnalysisService implements AnalyzeCheckoutUseCase {
             }
             if (!Files.isDirectory(moduleDir)) {
                 return CheckoutAnalysis.failed("module directory not found: " + module, "");
+            }
+            Path reportDir = moduleDir.resolve(REPORT_DIR);
+            try {
+                // Committed reports (e.g. clean fakes plus a moved <build><directory>) must never be parsed.
+                deleteWithoutFollowing(reportDir);
+            } catch (IOException | RuntimeException e) {
+                return CheckoutAnalysis.failed("Cannot remove " + displayPath(module) + REPORT_DIR
+                        + " before the build (reports already in the checkout are never trusted): " + e, "");
             }
             List<String> argv = new ArrayList<>(commandBuilder.build(cfg, module, toolset, work));
             if (!argv.isEmpty() && "mvn".equals(argv.get(0))) {
@@ -249,18 +271,39 @@ public class CheckoutAnalysisService implements AnalyzeCheckoutUseCase {
         return new ToolConfig(true, QG_DIR + "/" + EFFECTIVE_DIR + "/" + rel);
     }
 
+    private static String displayPath(String module) {
+        String m = module.replace('\\', '/');
+        while (m.startsWith("./")) {
+            m = m.substring(2);
+        }
+        while (m.endsWith("/")) {
+            m = m.substring(0, m.length() - 1);
+        }
+        return m.isEmpty() || ".".equals(m) ? "" : m + "/";
+    }
+
+    /**
+     * Deletes {@code path} and, when it is a real directory, everything in it. A symbolic link, Windows junction or
+     * other reparse point is removed itself and never entered, so nothing outside the tree is touched: a directory is
+     * only descended into when its real path is exactly the real path of its parent plus its own name.
+     */
     private static void deleteWithoutFollowing(Path path) throws IOException {
         if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
             return;
         }
-        if (Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
+        Path parent = path.toAbsolutePath().getParent();
+        deleteTree(path, parent.toRealPath().resolve(path.getFileName().toString()));
+    }
+
+    private static void deleteTree(Path path, Path expectedReal) throws IOException {
+        if (Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS) && path.toRealPath().equals(expectedReal)) {
             try (Stream<Path> children = Files.list(path)) {
                 for (Path child : children.toList()) {
-                    deleteWithoutFollowing(child);
+                    deleteTree(child, expectedReal.resolve(child.getFileName().toString()));
                 }
             }
         }
-        Files.delete(path); // a symbolic link is removed itself, its target is untouched
+        Files.delete(path); // a link or junction is removed itself, its target is untouched
     }
 
     private static void writeSettings(Path root, String xml) throws IOException {

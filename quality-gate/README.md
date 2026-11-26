@@ -79,6 +79,10 @@ What IS protected:
   properties are passed as user properties (beating pom `<properties>`), `<skip>` in plugin configuration is forced
   off through the image's Maven extension, and the repo's `.mvn/` (`maven.config`, `jvm.config`, `extensions.xml`) is
   ignored (`MAVEN_BASEDIR` points at an empty directory). A missing report fails closed (see Behaviour).
+- **Committed reports.** Reports committed in the PR (e.g. clean fakes under `server/target/` plus a moved
+  `<build><directory>` or a surefire `<skip>`) are discarded: each module's `target/` is deleted before its Maven run
+  (base and head; symbolic links and junctions are removed, never followed), so only reports that run wrote are
+  parsed, and a `target/` that cannot be deleted fails the analysis.
 
 Residual paths (open):
 1. Same-uid tampering: PR code can rewrite reports, `.qg/effective` or `/out` files before the CLI reads them, or kill
