@@ -217,7 +217,7 @@ jobs:
         run: |
           set -uo pipefail
           # Isolation: PR code (Maven) runs in the container and can write everything it mounts. So the container only
-          # sees throw-away exports (git archive: no .git, no hooks/config) and the host never runs scripts or git
+          # sees throw-away exports (plain tree copy: no .git, no hooks/config) and the host never runs scripts or git
           # from a directory the container wrote to. Trusted scripts are copied out BEFORE docker run.
           out=$RUNNER_TEMP/qg-out
           clean=$RUNNER_TEMP/qg-report
@@ -227,12 +227,15 @@ jobs:
           rm -rf "$out" "$clean" "$work" "$scripts"
           mkdir -p "$out" "$clean" "$m2" "$work/head" "$scripts"
           cp "$SRC/quality-gate/ci/post-check-run.sh" "$SRC/quality-gate/ci/lib.sh" "$scripts/" || exit 2
-          git archive HEAD | tar -x -C "$work/head" || exit 2
+          # NOT git archive: it honours the PR's own .gitattributes (export-ignore/export-subst), hiding files from the gate.
+          # shellcheck source=quality-gate/ci/lib.sh
+          . "$scripts/lib.sh"
+          qg_export_tree "$PWD" "$work/head" || exit 2
           mounts=(-v "$work/head:/work/head" -v "$out:/out" -v "$m2:/cache/m2")
           args=(--head-sha "$HEAD_SHA" --head /work/head --out /out --github-annotations)
           if [ "$EVENT" = pull_request ]; then
             mkdir -p "$work/base"
-            git -C "$SRC" archive HEAD | tar -x -C "$work/base" || exit 2
+            qg_export_tree "$SRC" "$work/base" || exit 2
             mounts+=(-v "$work/base:/work/base" -v "$RUNNER_TEMP/diff.patch:/work/pr.diff:ro")
             args+=(--mode pull_request --base /work/base --base-sha "$MB" --diff /work/pr.diff)
             # A blank head repo (deleted fork) counts as a fork.

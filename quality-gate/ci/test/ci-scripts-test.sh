@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Plain-bash tests for quality-gate/ci/*.sh. Run: bash quality-gate/ci/test/ci-scripts-test.sh
+# shellcheck disable=SC2016
 set -u
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ci=$(cd "$here/.." && pwd)
@@ -127,13 +128,40 @@ if [ -f "$wf" ]; then
     after=$(tail -n "+$run_line" "$wf")
     assert_eq "no script runs from \$SRC after docker run" 0 "$(printf '%s\n' "$after" | grep -c 'SRC/quality-gate/ci')"
     assert_eq "no git after docker run" 0 "$(printf '%s\n' "$after" | grep -cE '^[^#]*\bgit (-C [^ ]+ )?[a-z]')"
-    # shellcheck disable=SC2016
     assert_eq "head checkout is never mounted" 0 "$(grep -c -- '-v "\$PWD' "$wf")"
     assert_eq "base worktree is never mounted" 0 "$(grep -c 'cd \.\. && pwd)/base:' "$wf")"
     assert_eq "publish uses the pre-copied script" 1 "$(grep -c 'qg-scripts/post-check-run.sh' "$wf")"
     assert_eq "merge_group trigger present" 1 "$(grep -c '^  merge_group:' "$wf")"
 else
     bad "workflow file missing"
+fi
+
+# --- export: ignores the tree's own .gitattributes, drops .git, keeps symlinks as links ----------------------------
+if declare -F qg_export_tree >/dev/null; then
+    ex=$tmp/exrepo
+    git init -q "$ex"
+    git -C "$ex" config core.autocrlf false
+    printf '* export-ignore\n' > "$ex/.gitattributes"
+    mkdir -p "$ex/server/sub"
+    echo 'class A {}' > "$ex/server/sub/A.java"
+    echo '$Format:%H$' > "$ex/server/stamp.txt"
+    ln -s A.java "$ex/server/sub/link" 2>/dev/null || true
+    git -C "$ex" add -A && git -C "$ex" commit -qm x
+    qg_export_tree "$ex" "$tmp/exdest"
+    assert_eq "export keeps export-ignored file" 1 "$([ -f "$tmp/exdest/server/sub/A.java" ] && echo 1 || echo 0)"
+    assert_eq "export is not subst-expanded" '$Format:%H$' "$(cat "$tmp/exdest/server/stamp.txt")"
+    assert_eq "export drops .git" 0 "$([ -e "$tmp/exdest/.git" ] && echo 1 || echo 0)"
+    if [ -L "$ex/server/sub/link" ]; then
+        assert_eq "export keeps symlinks as links" 1 "$([ -L "$tmp/exdest/server/sub/link" ] && echo 1 || echo 0)"
+    fi
+    # Sanity of the premise: git archive would have dropped everything.
+    assert_eq "premise: git archive honours export-ignore" 0 "$(git -C "$ex" archive HEAD | tar -t | grep -c 'A.java')"
+else
+    bad "qg_export_tree is not defined"
+fi
+if [ -f "$wf" ]; then
+    assert_eq "workflow never runs git archive" 0 "$(grep -v '^ *#' "$wf" | grep -c 'git .*archive')"
+    assert_eq "workflow exports head with qg_export_tree" 1 "$(grep -c 'qg_export_tree "\$PWD" "\$work/head"' "$wf")"
 fi
 
 echo "ci-scripts-test: $((checks - fails))/$checks checks passed"

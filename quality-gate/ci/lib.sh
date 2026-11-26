@@ -43,3 +43,12 @@ qg_java_version() {
 qg_toolset_version() {
     sed -n 's/^toolset\.version=//p' "$1/quality-gate/app/src/main/resources/toolset.properties" | tr -d '\r' | head -n 1
 }
+
+# qg_export_tree <src-dir> <dest-dir>: copy a checked-out working tree without any git metadata (top-level .git dir or
+# file). Deliberately NOT `git archive`: that honours the tree's own .gitattributes (export-ignore, export-subst), so a
+# PR could hide or alter files the gate analyzes. Symlinks are copied as links, never followed.
+qg_export_tree() {
+    local src=$1 dest=$2
+    mkdir -p "$dest" || return 1
+    (cd "$src" && tar --exclude=./.git -cf - .) | tar -xf - -C "$dest"
+}
