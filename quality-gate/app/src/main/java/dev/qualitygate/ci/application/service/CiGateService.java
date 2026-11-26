@@ -157,6 +157,10 @@ public class CiGateService implements RunCiGateUseCase {
         }
         Path basePath = args.base().orElseThrow();
         CheckoutAnalysis base = analysis.analyze(basePath, cfg, args.configFrom());
+        // The head's Maven run (PR code) can write the base checkout, so everything read from the base (rename-aware
+        // fingerprints) is computed before the head is analyzed.
+        List<Finding> baseline = base.buildSucceeded() ? followRenames(base.findings(), diff.renames(), basePath)
+                : null;
         CheckoutAnalysis head = analysis.analyze(args.head(), cfg, args.configFrom());
         Set<Category> measured = MeasuredCategories.of(cfg);
 
@@ -178,7 +182,6 @@ public class CiGateService implements RunCiGateUseCase {
                     head.testFailures(), failure("base", args.baseSha(), base));
         }
 
-        List<Finding> baseline = followRenames(base.findings(), diff.renames(), basePath);
         Evaluation r = evaluation.evaluate(head.findings(), baseline, diff, cfg.failOn(), head.kloc(),
                 measured);
         long fresh = r.classified().stream().filter(f -> f.status() == BaselineStatus.NEW).count();

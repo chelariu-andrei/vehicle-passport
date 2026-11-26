@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.qualitygate.ci.application.port.in.CiArgs;
 import dev.qualitygate.ci.application.port.in.ExitCode;
+import dev.qualitygate.ci.application.port.out.CheckoutFilesPort;
 import dev.qualitygate.ci.application.service.CiFakes.AnalyzeCall;
 import dev.qualitygate.ci.application.service.CiFakes.FakeAnalysis;
 import dev.qualitygate.ci.application.service.CiFakes.FakeConfig;
@@ -147,6 +148,36 @@ class CiGateServiceTest {
             assertThat(f.raw().file()).isEqualTo("server/New.java");
             assertThat(f.fingerprint()).isNotEqualTo(inBase.fingerprint());
         });
+    }
+
+    @Test
+    void renamedFile_baseContentReadBeforeHeadAnalysis() {
+        // /work/base is writable by the head's Maven run: every base read must happen before the head is analyzed
+        List<String> content = List.of("class X {", "  int  bad ;", "}");
+        analysis.put(BASE, ok(fingerprinted("server/Old.java", 2, content)))
+                .put(HEAD, ok(fingerprinted("server/New.java", 2, content)));
+        files.diff(RENAME_DIFF).file(BASE, "server/Old.java", content);
+        List<String> reads = new ArrayList<>();
+        CheckoutFilesPort recording = new CheckoutFilesPort() {
+            @Override
+            public List<String> lines(Path checkout, String file) {
+                reads.add(checkout + "|" + file + " after " + analysis.calls.stream()
+                        .map(c -> c.checkout().getFileName().toString()).toList());
+                return files.lines(checkout, file);
+            }
+
+            @Override
+            public String readDiff(Path file) {
+                return files.readDiff(file);
+            }
+        };
+
+        assertThat(new CiGateService(config, analysis, CiFakes.realEvaluation(), recording, output, stderr::add)
+                .run(CiFakes.pr())).isEqualTo(ExitCode.PASSED);
+
+        assertThat(reads).containsExactly(BASE + "|server/Old.java after [base]");
+        assertThat(output.only().findings()).singleElement().extracting(Finding::status)
+                .isEqualTo(BaselineStatus.EXISTING);
     }
 
     @Test
