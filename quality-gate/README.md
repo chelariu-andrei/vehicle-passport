@@ -203,3 +203,5 @@ owner to bypass the rule (ruleset bypass list / admin override) and use it delib
 - Check run publishing with the host-rebuilt bodies (verified only by `DRY_RUN` script tests).
 
 Manual acceptance steps: `quality-gate/ci/ACCEPTANCE.md`.
+
+<!-- demo: triggers a gate run with the slice 2 analyzers -->
