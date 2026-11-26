@@ -1,4 +1,5 @@
 *
 !presets/
 !runner/
-!app/src/main/resources/toolset.properties
+!app/pom.xml
+!app/src/main/

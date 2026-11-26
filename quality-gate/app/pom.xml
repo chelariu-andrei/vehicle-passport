@@ -10,6 +10,7 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <quarkus.platform.version>3.40.1.1</quarkus.platform.version>
     <sqlite-jdbc.version>3.50.3.0</sqlite-jdbc.version>
+    <qg.excludedGroups>docker</qg.excludedGroups>
   </properties>
 
   <dependencyManagement>
@@ -92,6 +93,8 @@
         </executions>
         <configuration>
           <classesDirectory>${project.build.outputDirectory}</classesDirectory>
+          <!-- @Tag("docker") tests build and run images; only with -Pdocker-tests. -->
+          <excludedGroups>${qg.excludedGroups}</excludedGroups>
           <systemPropertyVariables>
             <java.util.logging.manager>org.jboss.logmanager.LogManager</java.util.logging.manager>
           </systemPropertyVariables>
@@ -99,4 +102,26 @@
       </plugin>
     </plugins>
   </build>
+
+  <profiles>
+    <!-- Enables the @Tag("docker") integration tests, e.g. -Pdocker-tests -Dit.test=CiImageIT. -->
+    <profile>
+      <id>docker-tests</id>
+      <properties>
+        <qg.excludedGroups></qg.excludedGroups>
+      </properties>
+    </profile>
+    <!--
+      Packages the one-shot CI CLI (runner image target `ci`): fast-jar whose main is the @QuarkusMain(name = "ci"),
+      built with the ci config profile. Run it with -Dquarkus.profile=ci (the runner image's quality-gate wrapper does).
+    -->
+    <profile>
+      <id>ci</id>
+      <properties>
+        <quarkus.package.main-class>ci</quarkus.package.main-class>
+        <quarkus.profile>ci</quarkus.profile>
+        <quarkus.devservices.enabled>false</quarkus.devservices.enabled>
+      </properties>
+    </profile>
+  </profiles>
 </project>

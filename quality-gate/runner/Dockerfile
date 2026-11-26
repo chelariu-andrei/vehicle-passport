@@ -1,11 +1,35 @@
 # Quality Gate analysis runner.
 #
-# Build from the quality-gate/ directory (presets and toolset.properties live outside runner/):
+# Build from the quality-gate/ directory (presets, toolset.properties and app/ live outside runner/):
 #   docker build -f runner/Dockerfile --build-arg JAVA_VERSION=25 --build-arg TOOLSET_VERSION=<toolset.version> \
 #       -t qg-runner:25-<toolset.version> .
 # Tag: qg-runner:<javaVersion>-<toolset.version> (Toolset.imageTag). Supported JAVA_VERSION: 17, 21, 25.
+#
+# Targets:
+#   (default)  the analysis runner used by the local App: stage `runner`, unchanged. The CLI stages are not built.
+#   ci         the runner plus the packaged `quality-gate ci` CLI (CI spec section 5.3):
+#                docker build -f runner/Dockerfile --target ci --build-arg JAVA_VERSION=<21|25> \
+#                    --build-arg TOOLSET_VERSION=<v> -t qg-runner:<java>-<v> .
+#              Entry point /usr/local/bin/quality-gate (runner/quality-gate.sh). The CLI runs on a bundled JRE 25
+#              (/opt/qg-jre) because the 21 image (also used for Java 17 targets) cannot run a Java 25 application;
+#              Maven keeps using the image's JDK.
 ARG JAVA_VERSION=25
-FROM maven:3.9-eclipse-temurin-${JAVA_VERSION}
+
+# --- CLI build (target ci only): Quarkus fast-jar of app/ with the ci Maven profile --------------------------------
+FROM maven:3.9-eclipse-temurin-25 AS cli-build
+WORKDIR /build
+COPY app/pom.xml app/pom.xml
+# Dependencies first, so a source-only change reuses this layer (best effort: package fetches anything missing).
+RUN mvn -B -ntp -f app/pom.xml -Pci quarkus:go-offline dependency:go-offline || true
+COPY app/src/main app/src/main
+RUN mvn -B -ntp -f app/pom.xml -Pci -DskipTests package \
+    && test -s app/target/quarkus-app/quarkus-run.jar
+
+# --- JRE 25 for the CLI, pinned by digest (Ubuntu noble, like the maven:3.9-eclipse-temurin-* images) --------------
+FROM eclipse-temurin:25.0.5.1_2-jre-noble@sha256:2ec98aa522c472deadfd2b7c5b39bca680e33ef522a53a72f10789bdf89a6bb5 AS cli-jre
+
+# --- Analysis runner (default target) -------------------------------------------------------------------------------
+FROM maven:3.9-eclipse-temurin-${JAVA_VERSION} AS runner
 
 ARG JAVA_VERSION
 ARG TOOLSET_VERSION=unset
@@ -51,3 +75,21 @@ ENV MAVEN_CONFIG=/home/qg/.m2
 LABEL dev.qualitygate.java-version="${JAVA_VERSION}" dev.qualitygate.toolset-version="${TOOLSET_VERSION}"
 USER qg
 WORKDIR /workspaces
+
+# --- ci: runner + quality-gate CLI ----------------------------------------------------------------------------------
+FROM runner AS ci
+USER root
+COPY --from=cli-jre /opt/java/openjdk /opt/qg-jre
+COPY --from=cli-build /build/app/target/quarkus-app /opt/qg-cli
+COPY runner/quality-gate.sh /usr/local/bin/quality-gate
+RUN set -eu; \
+    sed -i 's/\r$//' /usr/local/bin/quality-gate; \
+    chmod 0755 /usr/local/bin/quality-gate; \
+    chmod -R a+rX /opt/qg-cli /opt/qg-jre; \
+    /opt/qg-jre/bin/java -version 2>&1 | grep -q 'version "25'
+LABEL dev.qualitygate.cli="quality-gate ci"
+USER qg
+ENTRYPOINT ["/usr/local/bin/quality-gate"]
+
+# --- Default target: the analysis runner, exactly as before ---------------------------------------------------------
+FROM runner
