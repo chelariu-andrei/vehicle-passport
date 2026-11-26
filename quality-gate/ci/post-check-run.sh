@@ -11,7 +11,14 @@ if [ "$#" -ne 3 ]; then
 fi
 dir=$1 repo=$2 sha=$3
 
-warn() { echo "::warning::post-check-run: $*"; }
+# One line, no workflow-command syntax (::) from API/stderr text, bounded length.
+warn() {
+    local m="$*"
+    m=${m//$'\r'/ }
+    m=${m//$'\n'/ }
+    m=${m//::/: :}
+    printf '::warning::post-check-run: %s\n' "${m:0:300}"
+}
 
 if [ ! -f "$dir/final.json" ] || [ ! -f "$dir/create.json" ]; then
     warn "no complete check payload set in $dir (create.json/final.json); Check run not posted"
@@ -49,15 +56,17 @@ if ! command -v gh > /dev/null 2>&1; then
     exit 0
 fi
 
-id=$(gh api -X POST "repos/$repo/check-runs" --input "$dir/create.json" --jq .id 2> /dev/null) || id=""
+err=$(mktemp) || { warn "mktemp failed; Check run not posted"; exit 0; }
+trap 'rm -f "$err"' EXIT
+id=$(gh api -X POST "repos/$repo/check-runs" --input "$dir/create.json" --jq .id 2> "$err") || id=""
 case $id in '' | *[!0-9]*)
-    warn "creating the Check run failed; not posted"
+    warn "creating the Check run failed; not posted: $(cat "$err")"
     exit 0
     ;;
 esac
 for f in "${updates[@]}" "$dir/final.json"; do
-    if ! gh api -X PATCH "repos/$repo/check-runs/$id" --input "$f" > /dev/null 2>&1; then
-        warn "updating the Check run with ${f##*/} failed"
+    if ! gh api -X PATCH "repos/$repo/check-runs/$id" --input "$f" > /dev/null 2> "$err"; then
+        warn "updating Check run $id with ${f##*/} failed; it may be left in progress (the job exit code is the gate): $(cat "$err")"
         exit 0
     fi
 done

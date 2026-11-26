@@ -110,5 +110,31 @@ nf=$(DRY_RUN=1 bash "$ci/post-check-run.sh" "$tmp/nofinal" o/r abc123 2>&1) && r
 assert_eq "incomplete set exit" 0 "$rc"
 assert_contains "incomplete set warning (no final.json)" "::warning" "$nf"
 
+# API failure: stderr text is in the warning, on one line, without workflow-command syntax; exit 0.
+mkdir -p "$tmp/fakebin"
+printf '#!/bin/sh\nprintf "boom ::error::injected\nsecond line\n" >&2\nexit 1\n' > "$tmp/fakebin/gh"
+chmod +x "$tmp/fakebin/gh"
+fw=$(PATH="$tmp/fakebin:$PATH" GH_TOKEN=x bash "$ci/post-check-run.sh" "$chk" o/r abc123 2>&1) && rc=0 || rc=$?
+assert_eq "gh failure exit" 0 "$rc"
+assert_contains "gh failure includes stderr" "boom" "$fw"
+assert_eq "gh failure warning is one line" 1 "$(printf '%s\n' "$fw" | wc -l | tr -d ' ')"
+assert_eq "gh failure no injected command" 0 "$(printf '%s' "$fw" | grep -c '::error::')"
+
+# --- workflow isolation (grep-based) -----------------------------------------------------------------------------
+wf=$ci/../../.github/workflows/quality-gate.yml
+if [ -f "$wf" ]; then
+    run_line=$(grep -n '^ *docker run ' "$wf" | head -n 1 | cut -d: -f1)
+    after=$(tail -n "+$run_line" "$wf")
+    assert_eq "no script runs from \$SRC after docker run" 0 "$(printf '%s\n' "$after" | grep -c 'SRC/quality-gate/ci')"
+    assert_eq "no git after docker run" 0 "$(printf '%s\n' "$after" | grep -cE '^[^#]*\bgit (-C [^ ]+ )?[a-z]')"
+    # shellcheck disable=SC2016
+    assert_eq "head checkout is never mounted" 0 "$(grep -c -- '-v "\$PWD' "$wf")"
+    assert_eq "base worktree is never mounted" 0 "$(grep -c 'cd \.\. && pwd)/base:' "$wf")"
+    assert_eq "publish uses the pre-copied script" 1 "$(grep -c 'qg-scripts/post-check-run.sh' "$wf")"
+    assert_eq "merge_group trigger present" 1 "$(grep -c '^  merge_group:' "$wf")"
+else
+    bad "workflow file missing"
+fi
+
 echo "ci-scripts-test: $((checks - fails))/$checks checks passed"
 [ "$fails" -eq 0 ]

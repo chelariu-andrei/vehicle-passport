@@ -2,8 +2,12 @@ name: quality-gate
 
 # Required check: "quality-gate / gate". There are deliberately NO `paths`/`paths-ignore` filters (a skipped required
 # check stays pending); relevance is computed in a step instead (quality-gate/ci/relevance.sh).
+#
+# merge_group: the PR was already gated on its pull_request run, so the merge-queue run is a deliberate no-op that
+# reports success (the required check must still report); see "Detect bootstrap".
 on:
   pull_request:
+  merge_group:
   push:
     branches: [master]
 
@@ -82,6 +86,14 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
+          if [ "$EVENT" = merge_group ]; then
+            echo "src=$PWD" >> "$GITHUB_OUTPUT"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            msg="Quality Gate: merge queue run; the pull request was already gated, nothing to analyze, check passes."
+            echo "::notice::$msg"
+            echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           if [ "$EVENT" = pull_request ]; then
             src=$(cd .. && pwd)/base
           else
@@ -201,15 +213,27 @@ jobs:
           MB: ${{ steps.base.outputs.mb }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           REPO: ${{ github.repository }}
+          SRC: ${{ steps.detect.outputs.src }}
         run: |
           set -uo pipefail
+          # Isolation: PR code (Maven) runs in the container and can write everything it mounts. So the container only
+          # sees throw-away exports (git archive: no .git, no hooks/config) and the host never runs scripts or git
+          # from a directory the container wrote to. Trusted scripts are copied out BEFORE docker run.
           out=$RUNNER_TEMP/qg-out
+          clean=$RUNNER_TEMP/qg-report
           m2=$RUNNER_TEMP/qg-m2
-          mkdir -p "$out" "$m2"
-          mounts=(-v "$PWD:/work/head" -v "$out:/out" -v "$m2:/cache/m2")
+          work=$RUNNER_TEMP/qg-work
+          scripts=$RUNNER_TEMP/qg-scripts
+          rm -rf "$out" "$clean" "$work" "$scripts"
+          mkdir -p "$out" "$clean" "$m2" "$work/head" "$scripts"
+          cp "$SRC/quality-gate/ci/post-check-run.sh" "$SRC/quality-gate/ci/lib.sh" "$scripts/" || exit 2
+          git archive HEAD | tar -x -C "$work/head" || exit 2
+          mounts=(-v "$work/head:/work/head" -v "$out:/out" -v "$m2:/cache/m2")
           args=(--head-sha "$HEAD_SHA" --head /work/head --out /out --github-annotations)
           if [ "$EVENT" = pull_request ]; then
-            mounts+=(-v "$(cd .. && pwd)/base:/work/base" -v "$RUNNER_TEMP/diff.patch:/work/pr.diff:ro")
+            mkdir -p "$work/base"
+            git -C "$SRC" archive HEAD | tar -x -C "$work/base" || exit 2
+            mounts+=(-v "$work/base:/work/base" -v "$RUNNER_TEMP/diff.patch:/work/pr.diff:ro")
             args+=(--mode pull_request --base /work/base --base-sha "$MB" --diff /work/pr.diff)
             # A blank head repo (deleted fork) counts as a fork.
             if [ "$HEAD_REPO" != "$REPO" ]; then
@@ -223,6 +247,14 @@ jobs:
             -e QG_M2_REPO=/cache/m2 "${mounts[@]}" "$IMAGE" "${args[@]}"
           rc=$?
           echo "exit code $rc"
+          # The container may have planted symlinks or huge files in /out: copy only regular files (no symlinks
+          # followed, each < 50 MiB) into a clean directory; everything after this reads from there. No git below.
+          (
+            cd "$out" || exit 0
+            find . -type f -size -50M -print0 | while IFS= read -r -d '' f; do
+              install -D -m 0644 "$f" "$clean/$f"
+            done
+          )
           echo "rc=$rc" >> "$GITHUB_OUTPUT"
           exit 0
 
@@ -231,15 +263,15 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: quality-gate-report
-          path: ${{ runner.temp }}/qg-out
+          path: ${{ runner.temp }}/qg-report
           retention-days: 14
           if-no-files-found: warn
 
       - name: Job summary
         if: always() && steps.relevance.outputs.run == 'true'
         run: |
-          if [ -f "$RUNNER_TEMP/qg-out/summary.md" ]; then
-            cat "$RUNNER_TEMP/qg-out/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          if [ -f "$RUNNER_TEMP/qg-report/summary.md" ]; then
+            cat "$RUNNER_TEMP/qg-report/summary.md" >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Publish Check run
@@ -248,10 +280,10 @@ jobs:
           github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ github.token }}
-          SRC: ${{ steps.detect.outputs.src }}
           REPO: ${{ github.repository }}
           HEAD_SHA: ${{ steps.plan.outputs.head_sha }}
-        run: bash "$SRC/quality-gate/ci/post-check-run.sh" "$RUNNER_TEMP/qg-out/check" "$REPO" "$HEAD_SHA"
+        # Script copied out of the base commit before the container ran (never from a mounted/worktree path).
+        run: bash "$RUNNER_TEMP/qg-scripts/post-check-run.sh" "$RUNNER_TEMP/qg-report/check" "$REPO" "$HEAD_SHA"
 
       - name: Apply exit code
         if: always() && steps.relevance.outputs.run == 'true'
