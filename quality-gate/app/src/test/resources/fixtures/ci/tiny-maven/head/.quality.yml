@@ -1,0 +1,10 @@
+# CiImageIT fixture: Checkstyle only, so the run is fast and the single new violation is the only new finding.
+quality:
+  java:
+    version: 21
+  pmd:
+    enabled: false
+  spotbugs:
+    enabled: false
+  architecture:
+    enabled: false

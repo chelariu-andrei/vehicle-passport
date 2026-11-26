@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Quality Gate default PMD preset, derived from PMD's quickstart ruleset.
+  Rule names validated against PMD 7.29.0 (no deprecated names; rules scheduled for removal replaced by successors).
+  errorprone and bestpractices rules: priority 2 (MAJOR, gates).
+  codestyle and design rules: priority 3 (MINOR, advisory).
+-->
+<ruleset name="quality-gate-default"
+         xmlns="http://pmd.sourceforge.net/ruleset/2.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://pmd.sourceforge.net/ruleset/2.0.0 https://pmd.sourceforge.io/ruleset_2_0_0.xsd">
+  <description>Quality Gate default preset</description>
+
+  <!-- errorprone: priority 2 -->
+  <rule ref="category/java/errorprone.xml/AssignmentInOperand"><priority>2</priority></rule>
+  <rule ref="category/java/errorprone.xml/AvoidBranchingStatementAsLastInLoop"><priority>2</priority></rule>
+  <rule ref="category/java/errorprone.xml/AvoidDecimalLiteralsInBigDecimalConstructor"><priority>2</priority></rule>
+  <rule ref="category/java/errorprone.xml/AvoidInstanceofChecksInCatchClause"><priority>2</priority></rule>
+  <rule ref="category/java/errorprone.xml/AvoidMultipleUnaryOperators"><priority>2</priority></rule>
+  <rule ref="category/java/errorprone.xml/AvoidUsingOctalValues"><priority>2</priority></rule>
+  <rule ref="category/java/errorprone.xml/BrokenNullCheck"><priority>2</priority></rule>
+  <rule ref="category/java/errorprone.xml/UnusedReturnValue"><priority>2</priority></rule>
+  <rule ref="category/java/errorprone.xml/ClassCastExceptionWithToArray"><priority>2</priority></rule>
+  <rule ref="category/java/errorprone.xml/CloseResource"><priority>2</priority></rule>
+  <rule ref="category/java/errorprone.xml/CompareObjectsWithEquals"><priority>2</priority></rule>
+  <rule ref="category/java/errorprone.xml/ComparisonWithNaN"><priority>2</priority></rule>
+  <rule ref="category/java/errorprone.xml/DoNotCallGarbageCollectionExplicitly"><priority>2</priority></rule>
+  <rule ref="category/java/errorprone.xml/DoNotExtendJavaLangThrowable"><priority>2</priority></rule>
+  <rule ref="category/java/errorprone.xml/EmptyCatchBlock"><priority>2</priority></rule>
+  <rule ref="category/java/errorprone.xml/EqualsNull"><priority>2</priority></rule>
+  <rule ref="category/java/errorprone.xml/ImplicitSwitchFallThrough"><priority>2</priority></rule>
+  <rule ref="category/java/errorprone.xml/MissingStaticMethodInNonInstantiatableClass"><priority>2</priority></rule>
+  <rule ref="category/java/errorprone.xml/NonStaticInitializer"><priority>2</priority></rule>
+  <rule ref="category/java/errorprone.xml/OverrideBothEqualsAndHashcode"><priority>2</priority></rule>
+  <rule ref="category/java/errorprone.xml/ProperCloneImplementation"><priority>2</priority></rule>
+  <rule ref="category/java/errorprone.xml/ReturnEmptyCollectionRatherThanNull"><priority>2</priority></rule>
+  <rule ref="category/java/errorprone.xml/ReturnFromFinallyBlock"><priority>2</priority></rule>
+  <rule ref="category/java/errorprone.xml/SingleMethodSingleton"><priority>2</priority></rule>
+  <rule ref="category/java/errorprone.xml/SuspiciousEqualsMethodName"><priority>2</priority></rule>
+  <rule ref="category/java/errorprone.xml/UnconditionalIfStatement"><priority>2</priority></rule>
+  <rule ref="category/java/errorprone.xml/UnnecessaryConversionTemporary"><priority>2</priority></rule>
+  <rule ref="category/java/errorprone.xml/UnusedNullCheckInEquals"><priority>2</priority></rule>
+
+  <!-- bestpractices: priority 2 -->
+  <rule ref="category/java/bestpractices.xml/AvoidReassigningLoopVariables"><priority>2</priority></rule>
+  <rule ref="category/java/bestpractices.xml/AvoidUsingHardCodedIP"><priority>2</priority></rule>
+  <rule ref="category/java/bestpractices.xml/CheckResultSet"><priority>2</priority></rule>
+  <rule ref="category/java/bestpractices.xml/ConstantsInInterface"><priority>2</priority></rule>
+  <rule ref="category/java/bestpractices.xml/DefaultLabelNotLastInSwitch"><priority>2</priority></rule>
+  <rule ref="category/java/bestpractices.xml/DoubleBraceInitialization"><priority>2</priority></rule>
+  <rule ref="category/java/bestpractices.xml/ForLoopCanBeForeach"><priority>2</priority></rule>
+  <rule ref="category/java/bestpractices.xml/LooseCoupling"><priority>2</priority></rule>
+  <rule ref="category/java/bestpractices.xml/MissingOverride"><priority>2</priority></rule>
+  <rule ref="category/java/bestpractices.xml/OneDeclarationPerLine"><priority>2</priority></rule>
+  <rule ref="category/java/bestpractices.xml/PreserveStackTrace"><priority>2</priority></rule>
+  <rule ref="category/java/bestpractices.xml/PrimitiveWrapperInstantiation"><priority>2</priority></rule>
+  <rule ref="category/java/bestpractices.xml/SimplifiableTestAssertion"><priority>2</priority></rule>
+  <rule ref="category/java/bestpractices.xml/NonExhaustiveSwitch"><priority>2</priority></rule>
+  <rule ref="category/java/bestpractices.xml/UnusedFormalParameter"><priority>2</priority></rule>
+  <rule ref="category/java/bestpractices.xml/UnusedLocalVariable"><priority>2</priority></rule>
+  <rule ref="category/java/bestpractices.xml/UnusedPrivateField"><priority>2</priority></rule>
+  <rule ref="category/java/bestpractices.xml/UnusedPrivateMethod"><priority>2</priority></rule>
+  <rule ref="category/java/bestpractices.xml/UseCollectionIsEmpty"><priority>2</priority></rule>
+  <rule ref="category/java/bestpractices.xml/UseStandardCharsets"><priority>2</priority></rule>
+
+  <!-- codestyle: priority 3 -->
+  <rule ref="category/java/codestyle.xml/AvoidDollarSigns"><priority>3</priority></rule>
+  <rule ref="category/java/codestyle.xml/ClassNamingConventions"><priority>3</priority></rule>
+  <rule ref="category/java/codestyle.xml/ControlStatementBraces"><priority>3</priority></rule>
+  <rule ref="category/java/codestyle.xml/EmptyControlStatement"><priority>3</priority></rule>
+  <rule ref="category/java/codestyle.xml/ExtendsObject"><priority>3</priority></rule>
+  <rule ref="category/java/codestyle.xml/FormalParameterNamingConventions"><priority>3</priority></rule>
+  <rule ref="category/java/codestyle.xml/TypeParameterNamingConventions"><priority>3</priority></rule>
+  <rule ref="category/java/codestyle.xml/IdenticalCatchBranches"><priority>3</priority></rule>
+  <rule ref="category/java/codestyle.xml/LocalVariableNamingConventions"><priority>3</priority></rule>
+  <rule ref="category/java/codestyle.xml/MethodNamingConventions"><priority>3</priority></rule>
+  <rule ref="category/java/codestyle.xml/NoPackage"><priority>3</priority></rule>
+  <rule ref="category/java/codestyle.xml/PackageCase"><priority>3</priority></rule>
+  <rule ref="category/java/codestyle.xml/UnnecessaryAnnotationValueElement"><priority>3</priority></rule>
+  <rule ref="category/java/codestyle.xml/UnnecessaryConstructor"><priority>3</priority></rule>
+  <rule ref="category/java/codestyle.xml/UnnecessaryFullyQualifiedName"><priority>3</priority></rule>
+  <rule ref="category/java/codestyle.xml/UnnecessaryImport"><priority>3</priority></rule>
+  <rule ref="category/java/codestyle.xml/UnnecessaryModifier"><priority>3</priority></rule>
+  <rule ref="category/java/codestyle.xml/UnnecessaryReturn"><priority>3</priority></rule>
+  <rule ref="category/java/codestyle.xml/UselessParentheses"><priority>3</priority></rule>
+  <rule ref="category/java/codestyle.xml/UselessQualifiedThis"><priority>3</priority></rule>
+
+  <!-- design: priority 3 -->
+  <rule ref="category/java/design.xml/AbstractClassWithoutAnyMethod"><priority>3</priority></rule>
+  <rule ref="category/java/design.xml/ClassWithOnlyPrivateConstructorsShouldBeFinal"><priority>3</priority></rule>
+  <rule ref="category/java/design.xml/FinalFieldCouldBeStatic"><priority>3</priority></rule>
+  <rule ref="category/java/design.xml/LogicInversion"><priority>3</priority></rule>
+  <rule ref="category/java/design.xml/SimplifiedTernary"><priority>3</priority></rule>
+  <rule ref="category/java/design.xml/SimplifyBooleanReturns"><priority>3</priority></rule>
+  <rule ref="category/java/design.xml/SimplifyConditional"><priority>3</priority></rule>
+  <rule ref="category/java/design.xml/SingularField"><priority>3</priority></rule>
+  <rule ref="category/java/design.xml/UselessOverridingMethod"><priority>3</priority></rule>
+  <rule ref="category/java/design.xml/InstantiableUtilityClass"><priority>3</priority></rule>
+</ruleset>

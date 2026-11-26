@@ -1,0 +1,8 @@
+diff --git a/mod/Mod.java b/mod/Mod.java
+index 624b469..09754d7 100644
+--- a/mod/Mod.java
++++ b/mod/Mod.java
+@@ -3 +2,0 @@ line 2
+-line 3
+@@ -10,0 +10 @@ line 10
++added after ten

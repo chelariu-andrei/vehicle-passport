@@ -1,0 +1,2 @@
+# Test fixtures hold exact unified-diff bytes; never normalise line endings.
+*.diff -text

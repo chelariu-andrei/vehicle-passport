@@ -1,0 +1,12 @@
+diff --git a/space/with space.java b/space/with space.java
+index 495e4d9..c89de4b 100644
+--- a/space/with space.java	
++++ b/space/with space.java	
+@@ -4,0 +5 @@ sp 4
++sp 5
+diff --git "a/\303\251.java" "b/\303\251.java"
+index 22c1cc9..19e798e 100644
+--- "a/\303\251.java"
++++ "b/\303\251.java"
+@@ -4,0 +5 @@ u 4
++u 5

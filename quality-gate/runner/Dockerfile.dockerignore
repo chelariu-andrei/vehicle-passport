@@ -1,0 +1,5 @@
+*
+!presets/
+!runner/
+!app/pom.xml
+!app/src/main/
