@@ -17,7 +17,9 @@ import dev.qualitygate.shared.kernel.Toolset;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
@@ -91,8 +93,11 @@ public class CheckoutAnalysisService implements AnalyzeCheckoutUseCase {
 
         for (String module : modules) {
             Path moduleDir = root.resolve(module).normalize();
-            if (!moduleDir.startsWith(root)) {
-                return CheckoutAnalysis.failed("Module " + module + " is outside the checkout", "");
+            if (!moduleDir.startsWith(root) || !confined(root, moduleDir)) {
+                return CheckoutAnalysis.failed("module escapes checkout: " + module, "");
+            }
+            if (!Files.isDirectory(moduleDir)) {
+                return CheckoutAnalysis.failed("module directory not found: " + module, "");
             }
             List<String> argv = new ArrayList<>(commandBuilder.build(cfg, module, toolset, work));
             if (!argv.isEmpty() && "mvn".equals(argv.get(0))) {
@@ -196,16 +201,41 @@ public class CheckoutAnalysisService implements AnalyzeCheckoutUseCase {
             long total = 0;
             for (Path f : files.filter(p -> p.toString().endsWith(".java"))
                     .filter(p -> Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS)).toList()) {
-                try {
-                    total += new String(Files.readAllBytes(f), StandardCharsets.UTF_8).lines()
-                            .filter(l -> !l.isBlank()).count();
-                } catch (IOException e) {
-                    // an unreadable source file adds nothing
-                }
+                total += nonBlankLines(f);
             }
             return total;
         } catch (IOException e) {
             return 0;
+        }
+    }
+
+    /** Streams the file with bounded memory; files above {@link #MAX_SOURCE_BYTES} are skipped unread. */
+    private static long nonBlankLines(Path file) {
+        try {
+            if (Files.size(file) > MAX_SOURCE_BYTES) {
+                return 0;
+            }
+            long count = 0;
+            try (BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(Files.newInputStream(file), StandardCharsets.UTF_8))) {
+                for (String line = reader.readLine(); line != null; line = reader.readLine()) {
+                    if (!line.isBlank()) {
+                        count++;
+                    }
+                }
+            }
+            return count;
+        } catch (IOException e) {
+            return 0; // an unreadable source file adds nothing
+        }
+    }
+
+    /** True when the real path of {@code dir} stays inside the real checkout root (symlinks resolved). */
+    private static boolean confined(Path root, Path dir) {
+        try {
+            return !Files.exists(dir) || dir.toRealPath().startsWith(root.toRealPath());
+        } catch (IOException e) {
+            return false;
         }
     }
 

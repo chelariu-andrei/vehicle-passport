@@ -16,6 +16,7 @@ import dev.qualitygate.shared.kernel.SpotbugsConfig;
 import dev.qualitygate.shared.kernel.ToolConfig;
 import dev.qualitygate.shared.kernel.Toolset;
 import java.io.IOException;
+import java.io.RandomAccessFile;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -27,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -46,7 +48,11 @@ class CheckoutAnalysisServiceTest {
     Path tmp;
 
     private static QualityConfig cfg(boolean architecture) {
-        return new QualityConfig(25, List.of("server"), Severity.MAJOR, false,
+        return cfg(architecture, "server");
+    }
+
+    private static QualityConfig cfg(boolean architecture, String... modules) {
+        return new QualityConfig(25, List.of(modules), Severity.MAJOR, false,
                 new ToolConfig(true, "preset:default"), new ToolConfig(false, "preset:default"),
                 new SpotbugsConfig(false, false, "medium"), architecture, List.of(), "", "hash");
     }
@@ -248,6 +254,129 @@ class CheckoutAnalysisServiceTest {
         assertThat(after.keySet().stream().filter(p -> p.startsWith(".qg/"))).containsExactly(".qg/settings.xml");
     }
 
+    @Test
+    void moduleSymlinkOutsideCheckout_rejected() throws IOException {
+        Path head = checkout("a", "head");
+        Path outside = tmp.resolve("outside");
+        Files.createDirectories(outside.resolve("src/main/java"));
+        Files.writeString(outside.resolve("src/main/java/Secret.java"), "int secret;\n");
+        deleteTree(head.resolve("server"));
+        try {
+            Files.createSymbolicLink(head.resolve("server"), outside);
+        } catch (IOException | UnsupportedOperationException | SecurityException e) {
+            Assumptions.abort("symbolic links are not available: " + e);
+        }
+        FakeRunner runner = FakeRunner.ok();
+
+        CheckoutAnalysis result = service(runner).analyze(head, cfg(false));
+
+        assertThat(result.buildSucceeded()).isFalse();
+        assertThat(result.error()).isEqualTo("module escapes checkout: server");
+        assertThat(result.findings()).isEmpty();
+        assertThat(runner.calls).isEmpty();
+    }
+
+    @Test
+    void hugeSourceFile_skippedNotLoaded() throws IOException {
+        Path head = checkout("a", "head");
+        Path huge = head.resolve("server/src/main/java/Huge.java");
+        try (RandomAccessFile f = new RandomAccessFile(huge.toFile(), "rw")) {
+            f.setLength(6L * 1024 * 1024);
+        }
+        Files.writeString(head.resolve("server/src/main/java/Big.java"), "int x;\n".repeat(2000));
+
+        CheckoutAnalysis result = service(FakeRunner.ok()).analyze(head, cfg(false));
+
+        assertThat(result.buildSucceeded()).isTrue();
+        assertThat(result.kloc()).isEqualTo((165 + 2000) / 1000.0);
+    }
+
+    @Test
+    void twoModules_findingsAggregated_testFailuresSummed() throws IOException {
+        Path head = checkout("a", "head");
+        Files.createDirectories(head.resolve("other/src/main/java"));
+        Files.writeString(head.resolve("other/src/main/java/O.java"), "int o;\n".repeat(1500));
+        FakeRunner runner = FakeRunner.ok();
+        runner.extraTestFailures = 2;
+
+        CheckoutAnalysis result = service(runner).analyze(head, cfg(true, "server", "other"));
+
+        assertThat(runner.calls).hasSize(2);
+        assertThat(result.buildSucceeded()).isTrue();
+        assertThat(result.findings().stream().filter(f -> f.raw().tool().equals("checkstyle"))).hasSize(54);
+        assertThat(result.testFailures()).isEqualTo(4);
+        assertThat(result.kloc()).isEqualTo((165 + 1500) / 1000.0);
+        assertThat(fingerprints(result)).doesNotHaveDuplicates();
+    }
+
+    @Test
+    void secondModuleFails_wholeAnalysisFailed_noPartialFindings() throws IOException {
+        Path head = checkout("a", "head");
+        Files.createDirectories(head.resolve("other"));
+        FakeRunner runner = FakeRunner.ok();
+        runner.failModule = "other";
+
+        CheckoutAnalysis result = service(runner).analyze(head, cfg(false, "server", "other"));
+
+        assertThat(result.buildSucceeded()).isFalse();
+        assertThat(result.error()).contains("other");
+        assertThat(result.findings()).isEmpty();
+        assertThat(result.logTail()).isEqualTo("BUILD FAILURE");
+    }
+
+    @Test
+    void snippet_atFileStart() throws IOException {
+        Finding f = singleFinding(5, 1);
+
+        assertThat(f.snippetStartLine()).isEqualTo(1);
+        assertThat(f.snippet()).containsExactly("l1", "l2", "l3", "l4");
+    }
+
+    @Test
+    void snippet_atFileEnd() throws IOException {
+        Finding f = singleFinding(10, 10);
+
+        assertThat(f.snippetStartLine()).isEqualTo(7);
+        assertThat(f.snippet()).containsExactly("l7", "l8", "l9", "l10");
+    }
+
+    @Test
+    void snippet_fileShorterThanSeven() throws IOException {
+        Finding f = singleFinding(3, 2);
+
+        assertThat(f.snippetStartLine()).isEqualTo(1);
+        assertThat(f.snippet()).containsExactly("l1", "l2", "l3");
+    }
+
+    /** One checkstyle error at {@code line} of a {@code lines}-line file. */
+    private Finding singleFinding(int lines, int line) throws IOException {
+        Path head = tmp.resolve("snip" + lines + "_" + line);
+        Path src = head.resolve("server/src/main/java/A.java");
+        Files.createDirectories(src.getParent());
+        StringBuilder text = new StringBuilder();
+        for (int i = 1; i <= lines; i++) {
+            text.append('l').append(i).append('\n');
+        }
+        Files.writeString(src, text.toString());
+        FakeRunner runner = FakeRunner.ok();
+        runner.checkstyleXml = "<checkstyle version=\"14.4.0\"><file name=\"%ROOT%/server/src/main/java/A.java\">"
+                + "<error line=\"" + line + "\" message=\"m\" severity=\"warning\" source=\"a.b.XCheck\"/>"
+                + "</file></checkstyle>";
+
+        CheckoutAnalysis result = service(runner).analyze(head, cfg(false));
+
+        assertThat(result.findings()).hasSize(1);
+        return result.findings().get(0);
+    }
+
+    private static void deleteTree(Path dir) throws IOException {
+        try (Stream<Path> files = Files.walk(dir)) {
+            for (Path p : files.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                Files.delete(p);
+            }
+        }
+    }
+
     private static Finding byFile(CheckoutAnalysis result, String file) {
         return result.findings().stream().filter(f -> file.equals(f.raw().file())).findFirst().orElseThrow();
     }
@@ -280,7 +409,7 @@ class CheckoutAnalysisServiceTest {
         }
     }
 
-    /** Stands in for mvn: drops the Task 4 report fixtures where the plugins would write them. */
+    /** Stands in for mvn: drops the report fixtures where the plugins would write them, with absolute paths. */
     private static final class FakeRunner implements MavenRunnerPort {
         final List<List<String>> calls = new ArrayList<>();
         final List<Path> workdirs = new ArrayList<>();
@@ -288,6 +417,9 @@ class CheckoutAnalysisServiceTest {
         private final MavenResult result;
         private final boolean writeReports;
         boolean corruptReports;
+        String failModule;
+        String checkstyleXml;
+        int extraTestFailures;
 
         private FakeRunner(MavenResult result, boolean writeReports) {
             this.result = result;
@@ -311,23 +443,44 @@ class CheckoutAnalysisServiceTest {
             calls.add(argv);
             workdirs.add(workdir);
             timeouts.add(timeout);
+            String pom = argv.get(argv.indexOf("-f") + 1);
+            String module = pom.equals("pom.xml") ? "." : pom.substring(0, pom.length() - "/pom.xml".length());
+            if (module.equals(failModule)) {
+                return new MavenResult(1, false, "BUILD FAILURE", "full");
+            }
             if (writeReports) {
                 try {
-                    Path target = workdir.resolve("server/target");
-                    Files.createDirectories(target.resolve("surefire-reports"));
-                    Path checkstyle = target.resolve("checkstyle-result.xml");
-                    if (corruptReports) {
-                        Files.writeString(checkstyle, "<checkstyle", StandardCharsets.UTF_8);
-                    } else {
-                        Files.copy(FIXTURES.resolve("checkstyle-result.xml"), checkstyle);
-                    }
-                    Files.copy(FIXTURES.resolve("surefire-ArchitectureTest.xml"),
-                            target.resolve("surefire-reports/TEST-ArchitectureTest.xml"));
+                    writeReports(workdir, module);
                 } catch (IOException e) {
                     throw new UncheckedIOException(e);
                 }
             }
             return result;
+        }
+
+        private void writeReports(Path workdir, String module) throws IOException {
+            Path target = workdir.resolve(module).resolve("target");
+            Files.createDirectories(target.resolve("surefire-reports"));
+            Path checkstyle = target.resolve("checkstyle-result.xml");
+            if (corruptReports) {
+                Files.writeString(checkstyle, "<checkstyle", StandardCharsets.UTF_8);
+            } else {
+                String root = workdir.toAbsolutePath().normalize().toString().replace('\\', '/');
+                String template = checkstyleXml != null ? checkstyleXml
+                        : Files.readString(FIXTURES.resolve("checkstyle-result.xml"));
+                // the report names files by the absolute path of the checkout, as Maven would
+                Files.writeString(checkstyle, template.replace("/workspaces/run-1", root).replace("%ROOT%", root));
+            }
+            Files.copy(FIXTURES.resolve("surefire-ArchitectureTest.xml"),
+                    target.resolve("surefire-reports/TEST-ArchitectureTest.xml"));
+            if (extraTestFailures > 0) {
+                StringBuilder xml = new StringBuilder("<testsuite name=\"Extra\">");
+                for (int i = 0; i < extraTestFailures; i++) {
+                    xml.append("<testcase name=\"t").append(i).append("\" classname=\"X\">")
+                            .append("<failure message=\"boom\"/></testcase>");
+                }
+                Files.writeString(target.resolve("surefire-reports/TEST-Extra.xml"), xml + "</testsuite>");
+            }
         }
     }
 }
