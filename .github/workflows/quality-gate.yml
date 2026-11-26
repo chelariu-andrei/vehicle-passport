@@ -140,7 +140,7 @@ jobs:
           fi
           echo "run=$relevant" >> "$GITHUB_OUTPUT"
           if [ "$relevant" != true ]; then
-            msg="Quality Gate: no changes under server/**, quality-gate/**, .quality.yml or the gate workflow; nothing to analyze, check passes."
+            msg="Quality Gate: no changes under server/**, contracts/**, quality-gate/**, .quality.yml or the gate workflow; nothing to analyze, check passes."
             echo "::notice::$msg"
             echo "$msg" >> "$GITHUB_STEP_SUMMARY"
           fi

@@ -70,6 +70,7 @@ relevance() { # path -> true|false
     git -C "$repo" reset -q --hard "$base"
 }
 assert_eq "relevance server" true "$(relevance server/x.java)"
+assert_eq "relevance contracts" true "$(relevance contracts/openapi.yaml)"
 assert_eq "relevance mobile" false "$(relevance mobile/a.ts)"
 assert_eq "relevance .quality.yml" true "$(relevance .quality.yml)"
 assert_eq "relevance quality-gate" true "$(relevance quality-gate/app/Foo.java)"
@@ -77,6 +78,7 @@ assert_eq "relevance workflow" true "$(relevance .github/workflows/quality-gate.
 assert_eq "relevance other workflow" false "$(relevance .github/workflows/mobile.yml)"
 assert_eq "relevance docs" false "$(relevance docs/a.md)"
 assert_eq "relevance lookalike dir" false "$(relevance server-notes/a.md)"
+assert_eq "relevance lookalike contracts dir" false "$(relevance contracts-old/a.md)"
 mkdir -p "$repo/server" "$repo/mobile"; echo y >> "$repo/server/a.java"; echo z >> "$repo/mobile/b.ts"
 git -C "$repo" add -A && git -C "$repo" commit -qm both
 assert_eq "relevance mixed" true "$(cd "$repo" && bash "$ci/relevance.sh" "$base" HEAD)"

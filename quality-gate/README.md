@@ -62,7 +62,11 @@ report note `bootstrap: analyzer built from PR head` exist but are currently unu
 ### What the gate measures (and what it does not)
 
 The gate scores a category only when an analyzer for it is enabled. The rest are shown as `not measured` in the
-report, never as 100.
+report, never as 100, and the report says under the table which switch in `.quality.yml` turns each one on. The
+configuration is read from the base commit of a pull request: until `.quality.yml` is merged, the gate keeps running
+on the defaults and the new categories stay `not measured`. Where to look: the `quality-gate` Check run and job
+summary (table, pipeline diagram, new findings), and the `quality-gate-report` artifact (`report.json` with every
+finding and its evidence, `summary.md`, `diagram.md`).
 
 | Category | Measured today | By | Status |
 |----------|----------------|----|--------|
@@ -71,18 +75,52 @@ report, never as 100.
 | `SECURITY` | yes | SpotBugs + FindSecBugs, PMD | slice 1 |
 | `ARCHITECTURE` | yes | ArchUnit (the repo's own `ArchitectureTest`) | slice 1 |
 | `FORMATTING` | yes, opt-in | google-java-format (`quality.formatting`), see "Format locally" | slice 2 |
-| `TESTING` | no | planned: JaCoCo (untested methods), PIT (surviving mutants) | slice 2 |
-| `DEPENDENCY` | no | planned: known CVEs of the resolved dependency tree | slice 2 |
-| `CONTRACT` | no | planned: breaking changes in `contracts/openapi.yaml` | slice 2 |
+| `TESTING` | no | not measured in the gate, see server-tests.yml (unit, integration, behaviour, mutation) | |
+| `DEPENDENCY` | yes, opt-in | CycloneDX SBOM + osv-scanner (`quality.dependencies`), see "Dependencies and contract" | slice 2 |
+| `CONTRACT` | yes, opt-in | oasdiff on `contracts/openapi.yaml` (`quality.contracts`), see "Dependencies and contract" | slice 2 |
 
 Things that are easy to assume and are **not** true:
 
 - **The gate does not run or gate your tests.** Surefire runs only so that ArchUnit results can be read. Failing unit
   or integration tests are tolerated (`-Dmaven.test.failure.ignore=true`) and do not change the gate. Run them in your
   normal CI job.
-- **No coverage and no mutation testing yet.** `TESTING` stays `not measured` until the slice 2 analyzers are enabled.
+- **No coverage and no mutation testing in the gate.** `TESTING` stays `not measured`: unit, integration, behaviour
+  and mutation tests run in `.github/workflows/server-tests.yml`, not here.
 - **No SonarQube.** There is no Sonar integration. A Sonar import is a deferred item of slice 2, see
   `docs/superpowers/plans/2026-11-26-quality-gate-slice2.md`.
+
+### Dependencies and contract
+
+Both are opt-in in `.quality.yml` and both gate outside the diff (a vulnerable dependency or a broken contract is a
+problem of the whole PR, not of a changed line).
+
+```yaml
+quality:
+  dependencies:
+    enabled: true
+  contracts:
+    enabled: true
+    openapi: contracts/openapi.yaml    # repo-relative, inside the checkout
+```
+
+**`DEPENDENCY`** (CycloneDX + osv-scanner). Maven writes a CycloneDX SBOM (`makeAggregateBom`, `target/bom.json`) of each
+module, then `osv-scanner` looks every package up. One finding per advisory and package: rule = advisory id
+(`GHSA-...`), link `https://osv.dev/<id>`, file = the module's `pom.xml`, no line. Severity: `CRITICAL` is CRITICAL,
+`HIGH` is MAJOR, `MODERATE`/`MEDIUM` is MINOR, `LOW` is INFO, unknown is MINOR (the advisory's own label first, then the
+CVSS score). The base and the head are scanned in the same job with the same vulnerability data, so an advisory
+published today does not turn a PR red when the PR did not touch the dependency: it is `EXISTING`, not `NEW`.
+A new version of a package that is still affected is a new finding.
+**Privacy: this analyzer sends the dependency list (package URLs and versions, never source) to `osv.dev`.**
+It needs network access in CI; without it the analysis fails closed (ERROR), it never reports "no vulnerabilities".
+
+**`CONTRACT`** (oasdiff). `oasdiff breaking <base spec> <head spec>` over `quality.contracts.openapi`, taken from the base
+configuration and resolved inside each checkout (a path that leaves the checkout is a config error). ERR is CRITICAL,
+WARN is MINOR, INFO is INFO; the finding is on the spec file with the operation and path in the message (oasdiff only
+knows lines of the base spec, kept as `baseLine` evidence, not as the finding line). External `$ref`s are switched off.
+It runs once per gate, only when a baseline exists (not for `NO_BASELINE`, not for push runs), and before the head
+build starts, so PR code cannot rewrite either spec first. Every contract finding is `NEW`. A spec that does not exist
+in the base yet (a new file) is skipped with a note in the report; a spec removed in the head is a CRITICAL finding
+(`ContractRemoved`); a tool failure is an ERROR, never a pass.
 
 ### Format locally
 
@@ -138,8 +176,8 @@ Residual paths (open):
 2. Writes to `/proc/1/fd/1` (the container's stdout, i.e. the job log): PR code can print workflow commands
    (`::error`, `::notice`, annotations, `::add-mask`) into the log. The gate decision does not read the log.
 3. `/work/base` is mounted read-write in the same container, so the head's Maven run can modify it. Today every base
-   read (analysis, snippets, rename-aware fingerprints) happens before the head is analyzed; any future base read
-   after that point would be PR-controlled.
+   read (analysis, snippets, rename-aware fingerprints, the OpenAPI comparison) happens before the head is analyzed;
+   any future base read after that point would be PR-controlled.
 4. Explicit plugin `<configuration>` in the head `pom.xml` (configLocation, suppressions, includes/excludes, onlyAnalyze,
    PMD sub-rulesets) can narrow what the analyzers look at; only the top-level rule files are staged from base.
 5. Forks pass unanalyzed (exit 4) and a base that cannot be analyzed passes ungated (exit 3, NO_BASELINE).
