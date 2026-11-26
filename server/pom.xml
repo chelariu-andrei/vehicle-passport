@@ -144,4 +144,54 @@
       </plugin>
     </plugins>
   </build>
+
+  <profiles>
+    <!-- Mutation testing, run by .github/workflows/server-tests.yml (separate from the Quality Gate).
+         mvn -Pmutation test-compile org.pitest:pitest-maven:mutationCoverage [-DtargetClasses=...] -->
+    <profile>
+      <id>mutation</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.pitest</groupId>
+            <artifactId>pitest-maven</artifactId>
+            <version>1.30.2</version>
+            <dependencies>
+              <dependency>
+                <groupId>org.pitest</groupId>
+                <artifactId>pitest-junit5-plugin</artifactId>
+                <version>1.2.3</version>
+              </dependency>
+            </dependencies>
+            <configuration>
+              <targetClasses>
+                <param>com.vehiclepassport.server.*</param>
+              </targetClasses>
+              <targetTests>
+                <param>com.vehiclepassport.server.*Test</param>
+              </targetTests>
+              <excludedTestClasses>
+                <param>com.vehiclepassport.server.*IT</param>
+                <param>com.vehiclepassport.server.architecture.*</param>
+              </excludedTestClasses>
+              <excludedClasses>
+                <param>com.vehiclepassport.server.testsupport.*</param>
+              </excludedClasses>
+              <outputFormats>
+                <param>XML</param>
+                <param>HTML</param>
+              </outputFormats>
+              <timestampedReports>false</timestampedReports>
+              <threads>2</threads>
+              <failWhenNoMutations>false</failWhenNoMutations>
+              <mutationThreshold>${pit.mutationThreshold}</mutationThreshold>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+      <properties>
+        <pit.mutationThreshold>0</pit.mutationThreshold>
+      </properties>
+    </profile>
+  </profiles>
 </project>
