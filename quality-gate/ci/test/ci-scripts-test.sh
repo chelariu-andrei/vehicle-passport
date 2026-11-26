@@ -240,6 +240,10 @@ fi
 if [ -f "$wf" ]; then
     assert_eq "workflow never runs git archive" 0 "$(grep -v '^ *#' "$wf" | grep -c 'git .*archive')"
     assert_eq "workflow exports head with qg_export_tree" 1 "$(grep -c 'qg_export_tree "\$PWD" "\$work/head"' "$wf")"
+    # The step shell is bash -e: set +e must precede docker run or a FAILED (1) exit never records the rc file.
+    gate_set_e=$(grep -n "^ *set +e$" "$wf" | head -n 1 | cut -d: -f1)
+    gate_docker=$(grep -n "^ *docker run " "$wf" | head -n 1 | cut -d: -f1)
+    assert_eq "set +e precedes docker run" 1 "$([ -n "$gate_set_e" ] && [ -n "$gate_docker" ] && [ "$gate_set_e" -lt "$gate_docker" ] && echo 1 || echo 0)"
 fi
 
 echo "ci-scripts-test: $((checks - fails))/$checks checks passed"

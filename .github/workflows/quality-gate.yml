@@ -231,6 +231,9 @@ jobs:
           SRC: ${{ steps.detect.outputs.src }}
         run: |
           set -uo pipefail
+          # The step shell is `bash -e`: without this a non-zero docker exit (FAILED = 1) would end the step before the
+          # exit code is recorded, and the gate would report "did not complete" with no Check run.
+          set +e
           # Isolation: PR code (Maven) runs in the container and can write everything it mounts. So the container only
           # sees throw-away exports (plain tree copy: no .git, no hooks/config) and the host never runs scripts or git
           # from a directory the container wrote to. Trusted scripts are copied out BEFORE docker run.
