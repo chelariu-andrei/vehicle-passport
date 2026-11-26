@@ -15,7 +15,9 @@
 #   QG_M2_REPO    writable local Maven repository, e.g. a mounted cache directory. Default: $HOME/.m2/repository.
 #                 No whitespace (it travels in MAVEN_ARGS).
 #                 The read-only seed /opt/qg-m2 is chained behind it (-Dmaven.repo.local.tail, see MavenCommandBuilder).
-#   QG_JAVA_OPTS  extra JVM options for the CLI (word-split), e.g. -Xmx1g.
+#   QG_JAVA_OPTS  extra JVM options for the CLI (word-split), e.g. -Xmx512m -Dqg.analysis-timeout=12m (system
+#                 properties override application.properties; qg.analysis-timeout is per Maven run).
+#   MAVEN_BASEDIR always replaced by a fresh empty directory (see below), so the repo's .mvn/ is never read.
 set -eu
 
 if [ "${1-}" = quality-gate ]; then
@@ -55,7 +57,15 @@ fi
 # MAVEN_* passes the CLI's environment whitelist, so the child mvn sees it (Maven 3.9 reads MAVEN_ARGS).
 export MAVEN_ARGS="-Dmaven.repo.local=$repo${MAVEN_ARGS:+ $MAVEN_ARGS}"
 
+# The analyzed repository's .mvn/ (maven.config, jvm.config, extensions.xml) is PR-controlled: it could add -D
+# options, JVM flags or build extensions that switch the analysis off. The mvn launcher reads .mvn/ from MAVEN_BASEDIR
+# when it is set (else from the nearest ancestor of the -f pom that has one), so point it at a fresh empty directory.
+# Always overridden, never taken from the caller. ${maven.multiModuleProjectDirectory} then names this directory.
+MAVEN_BASEDIR=$(mktemp -d "${TMPDIR:-/tmp}/qg-mvn-base-XXXXXXXX") || fail "cannot create an empty MAVEN_BASEDIR"
+export MAVEN_BASEDIR
+
 # QG_JAVA_OPTS is a list of options: word-split on purpose, but never glob-expanded.
 set -f
 # shellcheck disable=SC2086
-exec /opt/qg-jre/bin/java -Dquarkus.profile=ci ${QG_JAVA_OPTS-} -jar /opt/qg-cli/quarkus-run.jar "$@"
+# -XX:+DisableAttachMechanism: Maven (PR code, same uid) cannot attach to the CLI JVM to rewrite its results.
+exec /opt/qg-jre/bin/java -XX:+DisableAttachMechanism -Dquarkus.profile=ci ${QG_JAVA_OPTS-} -jar /opt/qg-cli/quarkus-run.jar "$@"
