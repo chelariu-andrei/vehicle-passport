@@ -8,6 +8,7 @@ import dev.qualitygate.analysis.application.port.out.BinaryToolPort.ToolResult;
 import dev.qualitygate.analysis.application.port.out.FingerprintPort;
 import dev.qualitygate.analysis.application.port.out.MavenRunnerPort;
 import dev.qualitygate.analysis.application.port.out.MavenRunnerPort.MavenResult;
+import dev.qualitygate.analysis.application.port.out.PairAnalyzerPort;
 import dev.qualitygate.analysis.application.port.out.ToolsetPort;
 import dev.qualitygate.analysis.domain.service.MavenCommandBuilder;
 import dev.qualitygate.shared.config.QgConfig;
@@ -15,6 +16,7 @@ import dev.qualitygate.shared.kernel.BaselineStatus;
 import dev.qualitygate.shared.kernel.Category;
 import dev.qualitygate.shared.kernel.CheckoutAnalysis;
 import dev.qualitygate.shared.kernel.Finding;
+import dev.qualitygate.shared.kernel.PairAnalysis;
 import dev.qualitygate.shared.kernel.QualityConfig;
 import dev.qualitygate.shared.kernel.RawFinding;
 import dev.qualitygate.shared.kernel.ToolConfig;
@@ -72,6 +74,7 @@ public class CheckoutAnalysisService implements AnalyzeCheckoutUseCase {
     private static final List<String> TEST_SOURCE_SUFFIXES = List.of(".java", ".kt", ".groovy", ".scala");
 
     private final List<AnalyzerPort> analyzers;
+    private final List<PairAnalyzerPort> pairAnalyzers;
     private final Supplier<MavenRunnerPort> runner;
     private final Supplier<BinaryToolPort> binaryTools;
     private final ToolsetPort toolsetPort;
@@ -80,11 +83,11 @@ public class CheckoutAnalysisService implements AnalyzeCheckoutUseCase {
     private final MavenCommandBuilder commandBuilder = new MavenCommandBuilder();
 
     @Inject
-    public CheckoutAnalysisService(Instance<AnalyzerPort> analyzers, Instance<MavenRunnerPort> runner,
-                                   Instance<BinaryToolPort> binaryTools, ToolsetPort toolsetPort,
-                                   FingerprintPort fingerprinter, QgConfig config) {
-        this(analyzers.stream().toList(), runner::get, binaryTools::get, toolsetPort, fingerprinter,
-                config.analysisTimeout());
+    public CheckoutAnalysisService(Instance<AnalyzerPort> analyzers, Instance<PairAnalyzerPort> pairAnalyzers,
+                                   Instance<MavenRunnerPort> runner, Instance<BinaryToolPort> binaryTools,
+                                   ToolsetPort toolsetPort, FingerprintPort fingerprinter, QgConfig config) {
+        this(analyzers.stream().toList(), pairAnalyzers.stream().toList(), runner::get, binaryTools::get,
+                toolsetPort, fingerprinter, config.analysisTimeout());
     }
 
     /** No binary tools: an analyzer that needs one fails the analysis. */
@@ -99,6 +102,12 @@ public class CheckoutAnalysisService implements AnalyzeCheckoutUseCase {
     CheckoutAnalysisService(List<AnalyzerPort> analyzers, Supplier<MavenRunnerPort> runner,
                             Supplier<BinaryToolPort> binaryTools, ToolsetPort toolsetPort,
                             FingerprintPort fingerprinter, Duration timeout) {
+        this(analyzers, List.of(), runner, binaryTools, toolsetPort, fingerprinter, timeout);
+    }
+
+    CheckoutAnalysisService(List<AnalyzerPort> analyzers, List<PairAnalyzerPort> pairAnalyzers,
+                            Supplier<MavenRunnerPort> runner, Supplier<BinaryToolPort> binaryTools,
+                            ToolsetPort toolsetPort, FingerprintPort fingerprinter, Duration timeout) {
         for (AnalyzerPort analyzer : analyzers) {
             for (String glob : analyzer.reportGlobs()) {
                 if (!glob.startsWith(REPORT_DIR + "/")) {
@@ -108,6 +117,7 @@ public class CheckoutAnalysisService implements AnalyzeCheckoutUseCase {
             }
         }
         this.analyzers = List.copyOf(analyzers);
+        this.pairAnalyzers = List.copyOf(pairAnalyzers);
         this.runner = runner;
         this.binaryTools = binaryTools;
         this.toolsetPort = toolsetPort;
@@ -222,6 +232,32 @@ public class CheckoutAnalysisService implements AnalyzeCheckoutUseCase {
             }
         }
         return Set.copyOf(measured);
+    }
+
+    @Override
+    public PairAnalysis comparePair(Path baseRoot, Path headRoot, QualityConfig cfg) {
+        Path base = baseRoot.toAbsolutePath().normalize();
+        Path head = headRoot.toAbsolutePath().normalize();
+        List<RawFinding> raw = new ArrayList<>();
+        List<String> notes = new ArrayList<>();
+        Set<Category> measured = EnumSet.noneOf(Category.class);
+        for (PairAnalyzerPort analyzer : pairAnalyzers) {
+            if (!analyzer.enabled(cfg)) {
+                continue;
+            }
+            try {
+                PairAnalyzerPort.PairResult result = analyzer.compare(base, head, cfg);
+                raw.addAll(result.findings());
+                notes.addAll(result.notes());
+                if (result.compared()) {
+                    measured.addAll(analyzer.categories());
+                }
+            } catch (RuntimeException e) {
+                return PairAnalysis.failed(analyzer.tool() + " could not compare the base and the head: "
+                        + e.getMessage());
+            }
+        }
+        return new PairAnalysis(true, null, toFindings(head, raw), notes, measured);
     }
 
     /**

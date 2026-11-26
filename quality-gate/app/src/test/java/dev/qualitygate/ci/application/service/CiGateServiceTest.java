@@ -8,6 +8,7 @@ import static dev.qualitygate.ci.application.service.CiFakes.finding;
 import static dev.qualitygate.ci.application.service.CiFakes.fingerprinted;
 import static dev.qualitygate.ci.application.service.CiFakes.ok;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import dev.qualitygate.ci.application.port.in.CiArgs;
 import dev.qualitygate.ci.application.port.in.ExitCode;
@@ -28,6 +29,7 @@ import dev.qualitygate.shared.kernel.CheckoutAnalysis;
 import dev.qualitygate.shared.kernel.ConfigResult;
 import dev.qualitygate.shared.kernel.Finding;
 import dev.qualitygate.shared.kernel.GateResult;
+import dev.qualitygate.shared.kernel.PairAnalysis;
 import dev.qualitygate.shared.kernel.QualityConfig;
 import dev.qualitygate.shared.kernel.Severity;
 import java.io.IOException;
@@ -36,6 +38,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -103,6 +106,132 @@ class CiGateServiceTest {
             assertThat(f.inDiff()).isFalse();
             assertThat(f.gating()).isTrue();
         });
+    }
+
+    /** A CONTRACT finding as the pair analysis returns it: fingerprinted, EXISTING, not in diff, not gating. */
+    private static Finding contract(String fingerprint, Severity severity) {
+        return finding(fingerprint, Category.CONTRACT, severity, "contracts/openapi.yaml", 1);
+    }
+
+    private static PairAnalysis compared(List<String> notes, Finding... findings) {
+        return new PairAnalysis(true, null, List.of(findings), notes, Set.of(Category.CONTRACT));
+    }
+
+    @Test
+    void pairFindingsGateAndAppearAsNew() {
+        analysis.put(BASE, ok()).put(HEAD, ok());
+        analysis.pair = compared(List.of(), contract("breaking", Severity.CRITICAL));
+
+        ExitCode exit = service().run(CiFakes.pr());
+
+        assertThat(exit).isEqualTo(ExitCode.FAILED);
+        CiGateReport r = output.only();
+        assertThat(r.summary().gate()).isEqualTo(GateResult.FAILED);
+        assertThat(r.findings()).singleElement().satisfies(f -> {
+            assertThat(f.raw().category()).isEqualTo(Category.CONTRACT);
+            assertThat(f.status()).isEqualTo(BaselineStatus.NEW);
+            assertThat(f.gating()).as("CONTRACT gates even though the spec is not in the diff").isTrue();
+        });
+        assertThat(r.summary().scores().measured()).contains(Category.CONTRACT);
+        assertThat(analysis.pairCalls).singleElement().satisfies(c -> {
+            assertThat(c.base()).isEqualTo(BASE);
+            assertThat(c.head()).isEqualTo(HEAD);
+        });
+    }
+
+    @Test
+    void minorPairFindingBelowFailOnPasses() {
+        analysis.put(BASE, ok()).put(HEAD, ok());
+        analysis.pair = compared(List.of(), contract("warn", Severity.MINOR));
+
+        assertThat(service().run(CiFakes.pr())).isEqualTo(ExitCode.PASSED);
+        assertThat(output.only().findings()).singleElement()
+                .satisfies(f -> assertThat(f.status()).isEqualTo(BaselineStatus.NEW));
+    }
+
+    @Test
+    void pairFindingsJoinTheAnalysisFindings() {
+        analysis.put(BASE, ok(finding("old", Category.CODE_STYLE, Severity.MAJOR, "server/A.java", 50)))
+                .put(HEAD, ok(finding("old", Category.CODE_STYLE, Severity.MAJOR, "server/A.java", 50)));
+        analysis.pair = compared(List.of(), contract("breaking", Severity.CRITICAL));
+
+        service().run(CiFakes.pr());
+
+        assertThat(output.only().findings()).extracting(Finding::fingerprint, Finding::status)
+                .containsExactlyInAnyOrder(tuple("old", BaselineStatus.EXISTING),
+                        tuple("breaking", BaselineStatus.NEW));
+    }
+
+    @Test
+    void pairComparesTheTreesBeforeTheHeadBuildCanTouchThem() {
+        analysis.put(BASE, ok()).put(HEAD, ok());
+
+        service().run(CiFakes.pr());
+
+        assertThat(analysis.order).containsExactly("analyze:" + BASE, "pair", "analyze:" + HEAD);
+    }
+
+    @Test
+    void noBaselineSkipsPairAnalyzers() {
+        analysis.put(BASE, CheckoutAnalysis.failed("base broke", ""))
+                .put(HEAD, ok(finding("n", Category.SECURITY, Severity.BLOCKER, "server/A.java", 2)));
+        analysis.pair = compared(List.of(), contract("breaking", Severity.CRITICAL));
+
+        ExitCode exit = service().run(CiFakes.pr());
+
+        assertThat(exit).isEqualTo(ExitCode.NO_BASELINE);
+        assertThat(analysis.pairCalls).isEmpty();
+        assertThat(output.only().findings()).extracting(f -> f.raw().category()).doesNotContain(Category.CONTRACT);
+        assertThat(output.only().summary().scores().measured()).doesNotContain(Category.CONTRACT);
+    }
+
+    @Test
+    void pushModeSkipsPairAnalyzers() {
+        analysis.put(HEAD, ok());
+        analysis.pair = compared(List.of(), contract("breaking", Severity.CRITICAL));
+
+        assertThat(service().run(CiFakes.push())).isEqualTo(ExitCode.PASSED);
+
+        assertThat(analysis.pairCalls).isEmpty();
+        assertThat(output.only().findings()).isEmpty();
+    }
+
+    @Test
+    void skippedComparisonIsANoteAndMeasuresNothing() {
+        analysis.put(BASE, ok()).put(HEAD, ok());
+        analysis.pair = new PairAnalysis(true, null, List.of(), List.of("contract check skipped: spec is new"),
+                Set.of());
+
+        assertThat(service().run(CiFakes.pr())).isEqualTo(ExitCode.PASSED);
+
+        CiGateReport r = output.only();
+        assertThat(r.summary().baseNote()).contains("basesha").contains("contract check skipped: spec is new");
+        assertThat(r.summary().scores().measured()).doesNotContain(Category.CONTRACT);
+        assertThat(r.errors()).isEmpty();
+    }
+
+    @Test
+    void failedPairAnalysisIsAnErrorNotAPass() {
+        analysis.put(BASE, ok()).put(HEAD, ok());
+        analysis.pair = PairAnalysis.failed("oasdiff exited with code 102: bad spec");
+
+        ExitCode exit = service().run(CiFakes.pr());
+
+        assertThat(exit).isEqualTo(ExitCode.ERROR);
+        CiGateReport r = output.only();
+        assertThat(r.summary().gate()).isEqualTo(GateResult.ERROR);
+        assertThat(r.errors()).singleElement().asString().contains("contract analysis failed").contains("code 102");
+        assertNoStackTrace(r);
+    }
+
+    @Test
+    void headBuildFailureWinsOverPairFailure() {
+        analysis.put(BASE, ok()).put(HEAD, CheckoutAnalysis.failed("head broke", "TAIL"));
+        analysis.pair = PairAnalysis.failed("pair broke");
+
+        service().run(CiFakes.pr());
+
+        assertThat(output.only().errors()).anySatisfy(e -> assertThat(e).contains("head broke"));
     }
 
     private static final String RENAME_DIFF = """

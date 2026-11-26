@@ -4,6 +4,7 @@ import dev.qualitygate.analysis.application.port.in.AnalyzeCheckoutUseCase;
 import dev.qualitygate.ci.application.port.out.AnalysisPort;
 import dev.qualitygate.shared.kernel.Category;
 import dev.qualitygate.shared.kernel.CheckoutAnalysis;
+import dev.qualitygate.shared.kernel.PairAnalysis;
 import dev.qualitygate.shared.kernel.QualityConfig;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -29,6 +30,11 @@ public class AnalysisFeatureAdapter implements AnalysisPort {
     @Override
     public Set<Category> measuredCategories(QualityConfig cfg) {
         return analysis.measuredCategories(cfg);
+    }
+
+    @Override
+    public PairAnalysis comparePair(Path base, Path head, QualityConfig cfg) {
+        return analysis.comparePair(base, head, cfg);
     }
 
     @Override

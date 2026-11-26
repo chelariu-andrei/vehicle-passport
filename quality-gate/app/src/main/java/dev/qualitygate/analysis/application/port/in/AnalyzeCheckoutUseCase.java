@@ -2,6 +2,7 @@ package dev.qualitygate.analysis.application.port.in;
 
 import dev.qualitygate.shared.kernel.Category;
 import dev.qualitygate.shared.kernel.CheckoutAnalysis;
+import dev.qualitygate.shared.kernel.PairAnalysis;
 import dev.qualitygate.shared.kernel.QualityConfig;
 import java.nio.file.Path;
 import java.util.Set;
@@ -27,4 +28,12 @@ public interface AnalyzeCheckoutUseCase {
 
     /** Categories reported by the analyzers enabled under {@code cfg}; the others are "not measured". */
     Set<Category> measuredCategories(QualityConfig cfg);
+
+    /**
+     * Runs the analyzers that compare two trees (the OpenAPI breaking-change check) under {@code cfg}, which is the
+     * effective base configuration. Only the committed content of {@code baseRoot} and {@code headRoot} is read, so
+     * call it before a build can have written to either. A tool failure is a failed result, never an exception.
+     * Their categories are not part of {@link #measuredCategories}: they are measured only for a comparison that ran.
+     */
+    PairAnalysis comparePair(Path baseRoot, Path headRoot, QualityConfig cfg);
 }

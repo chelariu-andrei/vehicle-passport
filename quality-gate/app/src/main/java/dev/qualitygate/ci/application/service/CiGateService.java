@@ -19,6 +19,7 @@ import dev.qualitygate.shared.kernel.Evaluation;
 import dev.qualitygate.shared.kernel.Finding;
 import dev.qualitygate.shared.kernel.GateResult;
 import dev.qualitygate.shared.kernel.GateSummary;
+import dev.qualitygate.shared.kernel.PairAnalysis;
 import dev.qualitygate.shared.kernel.PrDiff;
 import dev.qualitygate.shared.kernel.QualityConfig;
 import dev.qualitygate.shared.kernel.RawFinding;
@@ -29,6 +30,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -160,8 +162,12 @@ public class CiGateService implements RunCiGateUseCase {
         // fingerprints) is computed before the head is analyzed.
         List<Finding> baseline = base.buildSucceeded() ? followRenames(base.findings(), diff.renames(), basePath)
                 : null;
+        // The trees are compared (OpenAPI breaking changes) as committed, before the head's Maven run executes PR code
+        // that could rewrite either spec; only when a baseline exists. A skipped comparison is a note, not an error.
+        PairAnalysis pair = base.buildSucceeded() ? analysis.comparePair(basePath, args.head(), cfg)
+                : PairAnalysis.none();
         CheckoutAnalysis head = analysis.analyze(args.head(), cfg, args.configFrom());
-        Set<Category> measured = analysis.measuredCategories(cfg);
+        Set<Category> measured = measured(analysis.measuredCategories(cfg), pair.measured());
 
         if (!head.buildSucceeded()) {
             List<String> errors = new ArrayList<>(failure("head", args.headSha(), head));
@@ -181,8 +187,15 @@ public class CiGateService implements RunCiGateUseCase {
                     head.testFailures(), failure("base", args.baseSha(), base));
         }
 
-        Evaluation r = evaluation.evaluate(head.findings(), baseline, diff, cfg.failOn(), head.kloc(),
-                measured);
+        if (!pair.succeeded()) {
+            // fail closed: an enabled comparison that could not run must never look like "no breaking change"
+            return report(args, GateResult.ERROR, baseNote(args), null, List.of(), List.of(), configChanged,
+                    head.testFailures(), List.of("contract analysis failed: " + pair.error()));
+        }
+        // Pair findings have no baseline counterpart, so the baseline diff classifies them all as NEW.
+        List<Finding> headFindings = new ArrayList<>(head.findings());
+        headFindings.addAll(pair.findings());
+        Evaluation r = evaluation.evaluate(headFindings, baseline, diff, cfg.failOn(), head.kloc(), measured);
         long fresh = r.classified().stream().filter(f -> f.status() == BaselineStatus.NEW).count();
         if (diff.files().isEmpty() && fresh > 0) {
             // Identical trees cannot produce new findings: the diff and the checkouts do not belong together.
@@ -191,8 +204,15 @@ public class CiGateService implements RunCiGateUseCase {
                             + (fresh == 1 ? "" : "s") + " relative to the base; the diff, --base and --head do not "
                             + "match, refusing to pass the gate"));
         }
-        return report(args, r.gate(), baseNote(args), r.scores(), r.classified(), r.fixed(), configChanged,
-                head.testFailures(), List.of());
+        return report(args, r.gate(), baseNote(args, pair.notes()), r.scores(), r.classified(), r.fixed(),
+                configChanged, head.testFailures(), List.of());
+    }
+
+    private static Set<Category> measured(Set<Category> single, Set<Category> pair) {
+        Set<Category> all = EnumSet.noneOf(Category.class);
+        all.addAll(single);
+        all.addAll(pair);
+        return Set.copyOf(all);
     }
 
     private CiGateReport push(CiArgs args, QualityConfig cfg) {
@@ -294,6 +314,10 @@ public class CiGateService implements RunCiGateUseCase {
 
     private static String baseNote(CiArgs args) {
         return "baseline: merge-base" + sha(args.baseSha());
+    }
+
+    private static String baseNote(CiArgs args, List<String> notes) {
+        return notes.isEmpty() ? baseNote(args) : baseNote(args) + "; " + String.join("; ", notes);
     }
 
     private static String sha(String sha) {

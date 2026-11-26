@@ -2,6 +2,7 @@ package dev.qualitygate.ci.application.port.out;
 
 import dev.qualitygate.shared.kernel.Category;
 import dev.qualitygate.shared.kernel.CheckoutAnalysis;
+import dev.qualitygate.shared.kernel.PairAnalysis;
 import dev.qualitygate.shared.kernel.QualityConfig;
 import java.nio.file.Path;
 import java.util.Set;
@@ -21,4 +22,12 @@ public interface AnalysisPort {
 
     /** Categories with an enabled analyzer under {@code cfg}, so the others score as "not measured". */
     Set<Category> measuredCategories(QualityConfig cfg);
+
+    /**
+     * The analyzers that compare the base tree with the head tree (the OpenAPI breaking-change check), under the
+     * effective {@code cfg}. Reads the committed content of both trees, so call it before either is built. Their
+     * findings are all new; their categories are in {@link PairAnalysis#measured()}, not in
+     * {@link #measuredCategories}.
+     */
+    PairAnalysis comparePair(Path base, Path head, QualityConfig cfg);
 }
