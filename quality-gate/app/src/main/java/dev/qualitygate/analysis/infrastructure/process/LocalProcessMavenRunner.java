@@ -19,7 +19,6 @@ import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.TreeMap;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -37,7 +36,6 @@ public class LocalProcessMavenRunner implements MavenRunnerPort {
     private static final int TAIL_LINES = 100;
     private static final int MAX_LINE = 64 * 1024;
     private static final int HALF_LOG = 2 * 1024 * 1024;
-    private static final String DEFAULT_LANG = "C.UTF-8";
 
     private final Map<String, String> parentEnv;
     private final ProcessLauncher launcher;
@@ -107,22 +105,7 @@ public class LocalProcessMavenRunner implements MavenRunnerPort {
     }
 
     private Map<String, String> whitelistedEnv() {
-        boolean windows = isWindows();
-        Map<String, String> env = windows ? new TreeMap<>(String.CASE_INSENSITIVE_ORDER) : new java.util.LinkedHashMap<>();
-        parentEnv.forEach((k, v) -> {
-            if (k.equals("PATH") || k.equals("JAVA_HOME") || k.startsWith("MAVEN_") || k.equals("HOME")
-                    || k.equals("LANG") || (windows && isWhitelistedIgnoreCase(k))) {
-                env.putIfAbsent(k, v);
-            }
-        });
-        env.putIfAbsent("LANG", DEFAULT_LANG);
-        return env;
-    }
-
-    private static boolean isWhitelistedIgnoreCase(String k) {
-        String n = k.toUpperCase(Locale.ROOT);
-        return n.equals("PATH") || n.equals("JAVA_HOME") || n.startsWith("MAVEN_") || n.equals("HOME")
-                || n.equals("LANG");
+        return ProcessEnv.whitelisted(parentEnv);
     }
 
     private static Path createHome() {
