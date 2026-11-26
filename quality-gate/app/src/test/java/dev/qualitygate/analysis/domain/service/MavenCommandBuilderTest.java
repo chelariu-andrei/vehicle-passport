@@ -22,7 +22,8 @@ class MavenCommandBuilderTest {
             "pmd.engine", "7.29.0",
             "spotbugs.plugin", "4.10.5.0",
             "spotbugs.engine", "4.10.5",
-            "findsecbugs", "1.14.0"));
+            "findsecbugs", "1.14.0",
+            "cyclonedx.plugin", "2.9.3"));
 
     private final MavenCommandBuilder builder = new MavenCommandBuilder();
 
@@ -137,5 +138,29 @@ class MavenCommandBuilderTest {
         List<String> argv = builder.build(allEnabled(), ".", TOOLSET, WORK);
 
         assertThat(String.join(" ", argv)).contains("-f pom.xml");
+    }
+
+    private static QualityConfig withDependencies(boolean enabled) {
+        return new QualityConfig(25, List.of("server"), Severity.MAJOR, false, new ToolConfig(false, "preset:default"),
+                new ToolConfig(false, "preset:default"), new SpotbugsConfig(false, false, "medium"), false,
+                dev.qualitygate.shared.kernel.FormattingConfig.OFF, new ToolConfig(enabled, ""),
+                dev.qualitygate.shared.kernel.ContractConfig.OFF, List.of(), "", "hash");
+    }
+
+    @Test
+    void addsCycloneDxMakeAggregateBom() {
+        List<String> argv = builder.build(withDependencies(true), "server", TOOLSET, WORK);
+
+        assertThat(argv).contains("org.cyclonedx:cyclonedx-maven-plugin:2.9.3:makeAggregateBom",
+                "-DoutputFormat=json", "-DoutputName=bom", "-Dcyclonedx.skip=false");
+        // the BOM is written to <module>/target/bom.json, which osv-scanner reads
+        assertThat(argv.indexOf("verify"))
+                .isLessThan(argv.indexOf("org.cyclonedx:cyclonedx-maven-plugin:2.9.3:makeAggregateBom"));
+    }
+
+    @Test
+    void noCycloneDxWhenDependenciesOff() {
+        assertThat(String.join(" ", builder.build(withDependencies(false), "server", TOOLSET, WORK)))
+                .doesNotContain("cyclonedx");
     }
 }

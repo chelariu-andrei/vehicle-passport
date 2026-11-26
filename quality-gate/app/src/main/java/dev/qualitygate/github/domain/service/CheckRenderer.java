@@ -33,6 +33,17 @@ public class CheckRenderer {
     static final String ZWSP = "​";
     static final String TRUNCATED_NOTE = "\n\nSummary truncated; see report.json in the artifact.\n";
 
+    private static final Map<Category, String> HOW_TO_MEASURE = new EnumMap<>(Map.of(
+            Category.FORMATTING, "enable `quality.formatting` in `.quality.yml` (google-java-format)",
+            Category.CODE_STYLE, "enable `quality.checkstyle`, `quality.pmd` or `quality.spotbugs` in `.quality.yml`",
+            Category.BUG, "enable `quality.pmd` or `quality.spotbugs` in `.quality.yml`",
+            Category.SECURITY, "enable `quality.spotbugs` or `quality.pmd` in `.quality.yml`",
+            Category.ARCHITECTURE, "enable `quality.architecture` in `.quality.yml` (ArchUnit)",
+            Category.TESTING, "not part of the gate: tests, coverage and mutation run in `server-tests.yml`",
+            Category.DEPENDENCY, "enable `quality.dependencies` in `.quality.yml` (CycloneDX + osv-scanner)",
+            Category.CONTRACT, "enable `quality.contracts` in `.quality.yml` (oasdiff); it runs only when a "
+                    + "baseline exists, and is skipped while the spec is missing in the base"));
+
     private static final Comparator<Finding> ORDER = Comparator
             .comparing((Finding f) -> !f.gating())
             .thenComparing(f -> f.raw().severity())
@@ -155,6 +166,25 @@ public class CheckRenderer {
             md.append("| ").append(cat).append(" | ").append(c[0]).append(" | ").append(c[1]).append(" | ")
                     .append(c[2]).append(" | ").append(c[3] > 0 ? "FAIL" : "PASS").append(" | ")
                     .append(score == null ? "-" : score.toString()).append(" |\n");
+        }
+        md.append('\n');
+        notMeasured(md, scores);
+    }
+
+    /** Why a category has no score: which switch turns it on (or where it runs instead). Nothing when all are on. */
+    private static void notMeasured(StringBuilder md, Scores scores) {
+        List<Category> missing = new ArrayList<>();
+        for (Category cat : Category.values()) {
+            if (!scores.measured().contains(cat)) {
+                missing.add(cat);
+            }
+        }
+        if (missing.isEmpty()) {
+            return;
+        }
+        md.append("**Not measured**\n\n");
+        for (Category cat : missing) {
+            md.append("- ").append(cat).append(": ").append(HOW_TO_MEASURE.get(cat)).append('\n');
         }
         md.append('\n');
     }

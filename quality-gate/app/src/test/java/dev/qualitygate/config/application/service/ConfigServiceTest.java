@@ -110,12 +110,69 @@ class ConfigServiceTest {
     }
 
     @Test
-    void unknownSlice2Keys_warnNotFail() throws IOException {
+    void unknownKeysOutsideTheGate_warnNotFail() throws IOException {
         write("server/pom.xml", "<project/>");
         write(".quality.yml",
-            "quality:\n  java:\n    modules: [server]\n  formatting:\n    enabled: true\n  testing:\n    jacoco: true\n");
+            "quality:\n  java:\n    modules: [server]\n  secrets:\n    enabled: true\n  testing:\n    jacoco: true\n");
         QualityConfig c = ok(service.load(root));
-        assertThat(c.warnings()).hasSize(2);
+        assertThat(c.warnings()).containsExactly("unknown key ignored: quality.secrets",
+            "unknown key ignored: quality.testing");
+    }
+
+    @Test
+    void slice2Keys_defaultOffAndAosp() throws IOException {
+        write("server/pom.xml", "<project/>");
+        QualityConfig c = ok(service.load(root));
+        assertThat(c.formatting().enabled()).isFalse();
+        assertThat(c.formatting().style()).isEqualTo("aosp");
+        assertThat(c.dependencies().enabled()).isFalse();
+        assertThat(c.contracts().enabled()).isFalse();
+        assertThat(c.contracts().openapi()).isEqualTo("contracts/openapi.yaml");
+    }
+
+    @Test
+    void slice2Keys_parsed() throws IOException {
+        write("server/pom.xml", "<project/>");
+        write(".quality.yml", """
+            quality:
+              java:
+                modules: [server]
+              formatting:
+                enabled: true
+                style: google
+              dependencies:
+                enabled: true
+              contracts:
+                enabled: true
+                openapi: api/spec.yaml
+            """);
+        QualityConfig c = ok(service.load(root));
+        assertThat(c.formatting().enabled()).isTrue();
+        assertThat(c.formatting().style()).isEqualTo("google");
+        assertThat(c.dependencies().enabled()).isTrue();
+        assertThat(c.contracts().enabled()).isTrue();
+        assertThat(c.contracts().openapi()).isEqualTo("api/spec.yaml");
+        assertThat(c.warnings()).isEmpty();
+    }
+
+    @Test
+    void unknownFormattingStyle_invalid() throws IOException {
+        write("server/pom.xml", "<project/>");
+        write(".quality.yml", "quality:\n  java:\n    modules: [server]\n  formatting:\n    style: kr\n");
+        assertThat(errors(service.load(root))).contains("quality.formatting.style: must be google or aosp, got: kr");
+    }
+
+    @Test
+    void openapiPathEscapingCheckout_invalid() throws IOException {
+        write("server/pom.xml", "<project/>");
+        write(".quality.yml", """
+            quality:
+              java:
+                modules: [server]
+              contracts:
+                openapi: ../spec.yaml
+            """);
+        assertThat(errors(service.load(root))).contains("contracts.openapi: path escapes repository: ../spec.yaml");
     }
 
     @Test

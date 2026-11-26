@@ -94,6 +94,7 @@ public class FileGateOutput implements GateOutputPort {
         this.json = new ObjectMapper().registerModule(scrub).writer(printer);
     }
 
+    private static final int MAX_CHECK_SUMMARY = 60000;
     private static final String DIAGRAM_NOTE = "Interactive diagram of the whole pipeline: artifact "
             + "`quality-gate-diagram` (open `pipeline.html`).";
 

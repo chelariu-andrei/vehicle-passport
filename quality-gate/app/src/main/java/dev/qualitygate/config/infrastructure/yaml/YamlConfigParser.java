@@ -47,6 +47,9 @@ public class YamlConfigParser implements ConfigParserPort {
         Checkstyle cs = q.checkstyle;
         Pmd pmd = q.pmd;
         Spotbugs sb = q.spotbugs;
+        Formatting fmt = q.formatting;
+        Dependencies dep = q.dependencies;
+        Contracts con = q.contracts;
         return ParseOutcome.ok(new ParsedConfig(
                 j == null ? null : j.version,
                 j == null ? null : j.modules,
@@ -60,6 +63,11 @@ public class YamlConfigParser implements ConfigParserPort {
                 sb == null ? null : sb.findsecbugs,
                 sb == null ? null : sb.threshold,
                 q.architecture == null ? null : q.architecture.enabled,
+                fmt == null ? null : fmt.enabled,
+                fmt == null ? null : fmt.style,
+                dep == null ? null : dep.enabled,
+                con == null ? null : con.enabled,
+                con == null ? null : con.openapi,
                 warnings));
     }
 
@@ -93,6 +101,9 @@ public class YamlConfigParser implements ConfigParserPort {
         public Pmd pmd;
         public Spotbugs spotbugs;
         public Architecture architecture;
+        public Formatting formatting;
+        public Dependencies dependencies;
+        public Contracts contracts;
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -135,5 +146,22 @@ public class YamlConfigParser implements ConfigParserPort {
     @JsonIgnoreProperties(ignoreUnknown = true)
     static class Architecture {
         public Boolean enabled;
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    static class Formatting {
+        public Boolean enabled;
+        public String style;
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    static class Dependencies {
+        public Boolean enabled;
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    static class Contracts {
+        public Boolean enabled;
+        public String openapi;
     }
 }

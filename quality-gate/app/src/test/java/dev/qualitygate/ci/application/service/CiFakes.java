@@ -14,6 +14,7 @@ import dev.qualitygate.shared.kernel.BaselineStatus;
 import dev.qualitygate.shared.kernel.Category;
 import dev.qualitygate.shared.kernel.CheckoutAnalysis;
 import dev.qualitygate.shared.kernel.ConfigResult;
+import dev.qualitygate.shared.kernel.PairAnalysis;
 import dev.qualitygate.shared.kernel.Finding;
 import dev.qualitygate.shared.kernel.QualityConfig;
 import dev.qualitygate.shared.kernel.RawFinding;
@@ -140,11 +141,19 @@ final class CiFakes {
     record AnalyzeCall(Path checkout, QualityConfig cfg, Path configRoot) {
     }
 
+    record PairCall(Path base, Path head, QualityConfig cfg) {
+    }
+
     static final class FakeAnalysis implements AnalysisPort {
         final Map<Path, CheckoutAnalysis> results = new HashMap<>();
         final List<AnalyzeCall> calls = new ArrayList<>();
         RuntimeException failWith;
         Error errorWith;
+        /** What the pair analyzers answer; none by default. */
+        PairAnalysis pair = PairAnalysis.none();
+        final List<PairCall> pairCalls = new ArrayList<>();
+        /** Every analyze and comparePair call in order: "analyze:path" and "pair". */
+        final List<String> order = new ArrayList<>();
 
         FakeAnalysis put(Path checkout, CheckoutAnalysis result) {
             results.put(checkout, result);
@@ -154,6 +163,7 @@ final class CiFakes {
         @Override
         public CheckoutAnalysis analyze(Path checkout, QualityConfig cfg, Path configRoot) {
             calls.add(new AnalyzeCall(checkout, cfg, configRoot));
+            order.add("analyze:" + checkout);
             if (failWith != null) {
                 throw failWith;
             }
@@ -168,8 +178,37 @@ final class CiFakes {
         }
 
         @Override
+        public PairAnalysis comparePair(Path base, Path head, QualityConfig cfg) {
+            pairCalls.add(new PairCall(base, head, cfg));
+            order.add("pair");
+            return pair;
+        }
+
+        @Override
         public String toolsetVersion() {
             return "7";
+        }
+
+        /** What the real analyzers declare: Checkstyle CODE_STYLE; PMD/SpotBugs CODE_STYLE, BUG, SECURITY; ArchUnit. */
+        @Override
+        public java.util.Set<dev.qualitygate.shared.kernel.Category> measuredCategories(QualityConfig cfg) {
+            java.util.Set<dev.qualitygate.shared.kernel.Category> m =
+                    java.util.EnumSet.noneOf(dev.qualitygate.shared.kernel.Category.class);
+            if (cfg.checkstyle().enabled()) {
+                m.add(dev.qualitygate.shared.kernel.Category.CODE_STYLE);
+            }
+            if (cfg.pmd().enabled() || cfg.spotbugs().enabled()) {
+                m.add(dev.qualitygate.shared.kernel.Category.CODE_STYLE);
+                m.add(dev.qualitygate.shared.kernel.Category.BUG);
+                m.add(dev.qualitygate.shared.kernel.Category.SECURITY);
+            }
+            if (cfg.architecture()) {
+                m.add(dev.qualitygate.shared.kernel.Category.ARCHITECTURE);
+            }
+            if (cfg.formatting().enabled()) {
+                m.add(dev.qualitygate.shared.kernel.Category.FORMATTING);
+            }
+            return java.util.Set.copyOf(m);
         }
     }
 

@@ -2,15 +2,21 @@ package dev.qualitygate.analysis.application.service;
 
 import dev.qualitygate.analysis.application.port.in.AnalyzeCheckoutUseCase;
 import dev.qualitygate.analysis.application.port.out.AnalyzerPort;
+import dev.qualitygate.analysis.application.port.out.BinaryStep;
+import dev.qualitygate.analysis.application.port.out.BinaryToolPort;
+import dev.qualitygate.analysis.application.port.out.BinaryToolPort.ToolResult;
 import dev.qualitygate.analysis.application.port.out.FingerprintPort;
 import dev.qualitygate.analysis.application.port.out.MavenRunnerPort;
 import dev.qualitygate.analysis.application.port.out.MavenRunnerPort.MavenResult;
+import dev.qualitygate.analysis.application.port.out.PairAnalyzerPort;
 import dev.qualitygate.analysis.application.port.out.ToolsetPort;
 import dev.qualitygate.analysis.domain.service.MavenCommandBuilder;
 import dev.qualitygate.shared.config.QgConfig;
 import dev.qualitygate.shared.kernel.BaselineStatus;
+import dev.qualitygate.shared.kernel.Category;
 import dev.qualitygate.shared.kernel.CheckoutAnalysis;
 import dev.qualitygate.shared.kernel.Finding;
+import dev.qualitygate.shared.kernel.PairAnalysis;
 import dev.qualitygate.shared.kernel.QualityConfig;
 import dev.qualitygate.shared.kernel.RawFinding;
 import dev.qualitygate.shared.kernel.ToolConfig;
@@ -35,10 +41,12 @@ import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -66,21 +74,40 @@ public class CheckoutAnalysisService implements AnalyzeCheckoutUseCase {
     private static final List<String> TEST_SOURCE_SUFFIXES = List.of(".java", ".kt", ".groovy", ".scala");
 
     private final List<AnalyzerPort> analyzers;
+    private final List<PairAnalyzerPort> pairAnalyzers;
     private final Supplier<MavenRunnerPort> runner;
+    private final Supplier<BinaryToolPort> binaryTools;
     private final ToolsetPort toolsetPort;
     private final FingerprintPort fingerprinter;
     private final Duration timeout;
     private final MavenCommandBuilder commandBuilder = new MavenCommandBuilder();
 
     @Inject
-    public CheckoutAnalysisService(Instance<AnalyzerPort> analyzers, Instance<MavenRunnerPort> runner,
+    public CheckoutAnalysisService(Instance<AnalyzerPort> analyzers, Instance<PairAnalyzerPort> pairAnalyzers,
+                                   Instance<MavenRunnerPort> runner, Instance<BinaryToolPort> binaryTools,
                                    ToolsetPort toolsetPort, FingerprintPort fingerprinter, QgConfig config) {
-        this(analyzers.stream().toList(), runner::get, toolsetPort, fingerprinter, config.analysisTimeout());
+        this(analyzers.stream().toList(), pairAnalyzers.stream().toList(), runner::get, binaryTools::get,
+                toolsetPort, fingerprinter, config.analysisTimeout());
     }
 
-    /** The runner is resolved per analysis, so an application without a runner bean still starts. */
+    /** No binary tools: an analyzer that needs one fails the analysis. */
     CheckoutAnalysisService(List<AnalyzerPort> analyzers, Supplier<MavenRunnerPort> runner, ToolsetPort toolsetPort,
                             FingerprintPort fingerprinter, Duration timeout) {
+        this(analyzers, runner, () -> {
+            throw new IllegalStateException("no binary tool runner is configured");
+        }, toolsetPort, fingerprinter, timeout);
+    }
+
+    /** The runners are resolved per analysis, so an application without a runner bean still starts. */
+    CheckoutAnalysisService(List<AnalyzerPort> analyzers, Supplier<MavenRunnerPort> runner,
+                            Supplier<BinaryToolPort> binaryTools, ToolsetPort toolsetPort,
+                            FingerprintPort fingerprinter, Duration timeout) {
+        this(analyzers, List.of(), runner, binaryTools, toolsetPort, fingerprinter, timeout);
+    }
+
+    CheckoutAnalysisService(List<AnalyzerPort> analyzers, List<PairAnalyzerPort> pairAnalyzers,
+                            Supplier<MavenRunnerPort> runner, Supplier<BinaryToolPort> binaryTools,
+                            ToolsetPort toolsetPort, FingerprintPort fingerprinter, Duration timeout) {
         for (AnalyzerPort analyzer : analyzers) {
             for (String glob : analyzer.reportGlobs()) {
                 if (!glob.startsWith(REPORT_DIR + "/")) {
@@ -90,7 +117,9 @@ public class CheckoutAnalysisService implements AnalyzeCheckoutUseCase {
             }
         }
         this.analyzers = List.copyOf(analyzers);
+        this.pairAnalyzers = List.copyOf(pairAnalyzers);
         this.runner = runner;
+        this.binaryTools = binaryTools;
         this.toolsetPort = toolsetPort;
         this.fingerprinter = fingerprinter;
         this.timeout = timeout;
@@ -152,6 +181,20 @@ public class CheckoutAnalysisService implements AnalyzeCheckoutUseCase {
                         + module + " and produced no reports", result.logTail100());
             }
 
+            // Binary tools run after Maven, in the module directory; each writes one of its analyzer's reports.
+            for (AnalyzerPort analyzer : enabled) {
+                List<BinaryStep> steps = analyzer.binarySteps(cfg, moduleDir);
+                for (BinaryStep step : steps) {
+                    String error = runBinaryStep(analyzer.tool(), step, moduleDir);
+                    if (error != null) {
+                        return CheckoutAnalysis.failed(error + " (module " + module + ")", result.logTail100());
+                    }
+                }
+                if (!steps.isEmpty()) {
+                    reports.put(analyzer, collectReports(moduleDir, analyzer.reportGlobs()));
+                }
+            }
+
             for (AnalyzerPort analyzer : enabled) {
                 List<Path> found = reports.get(analyzer);
                 if (found.isEmpty()) {
@@ -177,6 +220,100 @@ public class CheckoutAnalysisService implements AnalyzeCheckoutUseCase {
 
         return new CheckoutAnalysis(true, null, null, toFindings(root, raw), testFailures,
                 Math.max(1.0, nonBlankLines / 1000.0));
+    }
+
+    /** The categories of the analyzers that are enabled under {@code cfg}; every other category is "not measured". */
+    @Override
+    public Set<Category> measuredCategories(QualityConfig cfg) {
+        Set<Category> measured = EnumSet.noneOf(Category.class);
+        for (AnalyzerPort analyzer : analyzers) {
+            if (analyzer.enabled(cfg)) {
+                measured.addAll(analyzer.categories());
+            }
+        }
+        return Set.copyOf(measured);
+    }
+
+    @Override
+    public PairAnalysis comparePair(Path baseRoot, Path headRoot, QualityConfig cfg) {
+        Path base = baseRoot.toAbsolutePath().normalize();
+        Path head = headRoot.toAbsolutePath().normalize();
+        List<RawFinding> raw = new ArrayList<>();
+        List<String> notes = new ArrayList<>();
+        Set<Category> measured = EnumSet.noneOf(Category.class);
+        for (PairAnalyzerPort analyzer : pairAnalyzers) {
+            if (!analyzer.enabled(cfg)) {
+                continue;
+            }
+            try {
+                PairAnalyzerPort.PairResult result = analyzer.compare(base, head, cfg);
+                raw.addAll(result.findings());
+                notes.addAll(result.notes());
+                if (result.compared()) {
+                    measured.addAll(analyzer.categories());
+                }
+            } catch (RuntimeException e) {
+                return PairAnalysis.failed(analyzer.tool() + " could not compare the base and the head: "
+                        + e.getMessage());
+            }
+        }
+        return new PairAnalysis(true, null, toFindings(head, raw), notes, measured);
+    }
+
+    /**
+     * Runs one binary-tool step in {@code moduleDir} and writes its standard output to the step's report. Returns an
+     * error text, or null on success. Fails closed: a timeout, an exit code outside {@code okExitCodes}, or (when the
+     * step says so) any standard error output is an error, never an empty report.
+     */
+    private String runBinaryStep(String tool, BinaryStep step, Path moduleDir) {
+        Path target = moduleDir.resolve(REPORT_DIR).normalize();
+        Path report = moduleDir.resolve(step.report()).normalize();
+        if (!step.report().startsWith(REPORT_DIR + "/") || !report.startsWith(target)) {
+            return tool + ": report path outside " + REPORT_DIR + "/: " + step.report();
+        }
+        Path argsFile = report.resolveSibling(report.getFileName() + ".args");
+        try {
+            // Maven ran PR code, which can have replaced target/qg by a link: remove what is there without
+            // following it, then create the directory fresh and check that it lies inside the module.
+            Path dir = report.getParent();
+            if (Files.isSymbolicLink(dir)) {
+                Files.delete(dir);
+            }
+            Files.createDirectories(dir);
+            if (!dir.toRealPath().startsWith(moduleDir.toRealPath())) {
+                return tool + ": " + dir + " escapes the module";
+            }
+            deleteWithoutFollowing(report);
+            deleteWithoutFollowing(argsFile);
+            List<String> argv = new ArrayList<>(step.argv());
+            if (!step.fileArgs().isEmpty()) {
+                Files.writeString(argsFile, String.join("\n", step.fileArgs()) + "\n", StandardCharsets.UTF_8,
+                        StandardOpenOption.CREATE_NEW);
+                argv.add("@" + moduleDir.relativize(argsFile).toString().replace('\\', '/'));
+            }
+            ToolResult r = binaryTools.get().run(moduleDir, argv, timeout);
+            if (r.timedOut()) {
+                return tool + " timed out after " + describe(timeout);
+            }
+            if (!step.okExitCodes().contains(r.exitCode())) {
+                return tool + " exited with code " + r.exitCode() + ": " + firstChars(r.stderr());
+            }
+            if (step.stderrIsError() && !r.stderr().isBlank()) {
+                return tool + " reported errors: " + firstChars(r.stderr());
+            }
+            // A tool that writes its report itself (osv-scanner --output-file) keeps it; otherwise standard output is it.
+            if (!Files.exists(report, LinkOption.NOFOLLOW_LINKS)) {
+                Files.writeString(report, r.stdout(), StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
+            }
+            return null;
+        } catch (IOException | RuntimeException e) {
+            return tool + " could not run: " + e.getMessage();
+        }
+    }
+
+    private static String firstChars(String text) {
+        String t = text == null ? "" : text.strip();
+        return t.length() <= 600 ? t : t.substring(0, 600) + "...";
     }
 
     @Override
@@ -222,7 +359,8 @@ public class CheckoutAnalysisService implements AnalyzeCheckoutUseCase {
         ToolConfig checkstyle = stage("checkstyle.config", cfg.checkstyle(), realConfigRoot, effective);
         ToolConfig pmd = stage("pmd.rulesets", cfg.pmd(), realConfigRoot, effective);
         return new QualityConfig(cfg.javaVersion(), cfg.modules(), cfg.failOn(), cfg.allowForks(), checkstyle, pmd,
-                cfg.spotbugs(), cfg.architecture(), cfg.warnings(), cfg.rawYaml(), cfg.hash());
+                cfg.spotbugs(), cfg.architecture(), cfg.formatting(), cfg.dependencies(), cfg.contracts(),
+                cfg.warnings(), cfg.rawYaml(), cfg.hash());
     }
 
     private static ToolConfig stage(String key, ToolConfig tool, Path realConfigRoot, Path effective)
@@ -325,6 +463,7 @@ public class CheckoutAnalysisService implements AnalyzeCheckoutUseCase {
     private static boolean nothingToAnalyze(String tool, Path moduleDir) {
         return switch (tool) {
             case "archunit" -> !containsFile(moduleDir.resolve("src/test"), List.of(), TEST_SOURCE_SUFFIXES);
+            case "formatting" -> !containsFile(moduleDir.resolve("src"), List.of(), List.of(".java"));
             case "checkstyle", "pmd" -> !hasMainJava(moduleDir);
             case "spotbugs" -> !hasMainJava(moduleDir)
                     && !containsFile(moduleDir.resolve("target/classes"), List.of(), List.of(".class"));
@@ -479,7 +618,7 @@ public class CheckoutAnalysisService implements AnalyzeCheckoutUseCase {
                 snippet = List.copyOf(lines.subList(start - 1, end));
             }
             out.add(new Finding(UUID.nameUUIDFromBytes(fingerprint.getBytes(StandardCharsets.UTF_8)), fingerprint,
-                    f, snippet, start, BaselineStatus.EXISTING, false, false, null, null, false, null));
+                    f, snippet, start, BaselineStatus.EXISTING, false, false, null, null, f.autoFixable(), null));
         }
         return out;
     }

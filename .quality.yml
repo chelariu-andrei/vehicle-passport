@@ -1,0 +1,31 @@
+# Quality Gate configuration (see quality-gate/README.md). The gate reads this file from the merge-base, so a change
+# here applies to a pull request only after it is merged.
+#
+# The first block spells out what the gate did before this file existed (detected module and Java release, the
+# defaults of the slice 1 analyzers). The second block switches on the slice 2 analyzers that run in the gate.
+# TESTING (coverage, mutation) is not part of the gate: it lives in .github/workflows/server-tests.yml.
+quality:
+  java:
+    version: 25
+    modules: [server]
+  gate:
+    fail_on: MAJOR
+  checkstyle:
+    enabled: true
+  pmd:
+    enabled: true
+  spotbugs:
+    enabled: true
+    findsecbugs: true
+  architecture:
+    enabled: true
+
+  # Slice 2
+  formatting:
+    enabled: true
+    style: aosp
+  dependencies:
+    enabled: true
+  contracts:
+    enabled: true
+    openapi: contracts/openapi.yaml

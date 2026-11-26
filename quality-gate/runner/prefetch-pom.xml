@@ -75,6 +75,16 @@
           </plugins>
         </configuration>
       </plugin>
+      <plugin>
+        <!-- SBOM of the resolved dependency tree (slice 2 DEPENDENCY analyzer); makeAggregateBom writes target/bom.json -->
+        <groupId>org.cyclonedx</groupId>
+        <artifactId>cyclonedx-maven-plugin</artifactId>
+        <version>${cyclonedx.plugin}</version>
+        <configuration>
+          <outputFormat>json</outputFormat>
+          <outputName>bom</outputName>
+        </configuration>
+      </plugin>
     </plugins>
   </build>
 </project>

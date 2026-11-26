@@ -87,6 +87,51 @@ class CiImageIT {
         assertThat(started.stderr()).contains("--head is required");
     }
 
+    /** The pinned slice 2 binaries are in the image at the pinned versions, root-owned, and the SBOM plugin is seeded. */
+    @ParameterizedTest(name = "java {0}")
+    @MethodSource("javaVersions")
+    void slice2ToolsPresent(int java) throws IOException {
+        Properties pins = toolsetProperties();
+        Result versions = docker("run", "--rm", "--entrypoint", "sh", image(java), "-c",
+                "gjf --version && osv-scanner --version && oasdiff --version");
+        assertThat(versions.exit()).as(versions.output()).isZero();
+        assertThat(versions.output()).contains("Version " + pins.getProperty("gjf"))
+                .contains("osv-scanner version: " + pins.getProperty("osv"))
+                .contains("oasdiff version " + pins.getProperty("oasdiff"));
+
+        Result owner = docker("run", "--rm", "--entrypoint", "sh", image(java), "-c",
+                "stat -c '%U %a %n' /usr/local/bin/gjf /usr/local/bin/osv-scanner /usr/local/bin/oasdiff"
+                        + " /opt/qg-tools/google-java-format.jar");
+        assertThat(owner.exit()).as(owner.output()).isZero();
+        assertThat(owner.stdout().strip().lines()).hasSize(4).allSatisfy(line -> assertThat(line)
+                .matches("root (755|644) .*"));
+
+        Result plugin = docker("run", "--rm", "--entrypoint", "test", image(java), "-d",
+                "/opt/qg-m2/org/cyclonedx/cyclonedx-maven-plugin/" + pins.getProperty("cyclonedx.plugin"));
+        assertThat(plugin.exit()).as(plugin.output()).isZero();
+    }
+
+    /** gjf in the image runs with the image's own JRE: lists the unformatted file, exit 1, nothing on stderr. */
+    @ParameterizedTest(name = "java {0}")
+    @MethodSource("javaVersions")
+    void gjfListsUnformattedFiles(int java) throws IOException {
+        Path dir = fresh("gjf-" + java);
+        Files.writeString(dir.resolve("Good.java"), "public class Good {\n    int x;\n}\n");
+        Files.writeString(dir.resolve("Bad.java"), "public class  Bad{int x;}\n");
+        openUp(dir);
+
+        Result both = docker("run", "--rm", mount(dir, "/w"), "-w", "/w", "--entrypoint", "gjf", image(java),
+                "--aosp", "--dry-run", "--set-exit-if-changed", "Good.java", "Bad.java");
+        assertThat(both.exit()).as(both.output()).isEqualTo(1);
+        assertThat(both.stdout().strip()).isEqualTo("Bad.java");
+        assertThat(both.stderr()).isBlank();
+
+        Result good = docker("run", "--rm", mount(dir, "/w"), "-w", "/w", "--entrypoint", "gjf", image(java),
+                "--aosp", "--dry-run", "--set-exit-if-changed", "Good.java");
+        assertThat(good.exit()).as(good.output()).isZero();
+        assertThat(good.stdout()).isBlank();
+    }
+
     @ParameterizedTest(name = "java {0}")
     @MethodSource("javaVersions")
     void bundledJre25_andMavenJdkMatchesRequested(int java) {
@@ -123,6 +168,239 @@ class CiImageIT {
         assertThat(r.exit()).as(r.output()).isZero();
         assertThat(out.resolve("git-called")).doesNotExist();
         assertThat(gate(out.resolve("report/report.json"))).isEqualTo("PASSED");
+    }
+
+    /** Formatting enabled: the unformatted file is one NotFormatted finding, the formatted one none, FORMATTING measured. */
+    @ParameterizedTest(name = "java {0}")
+    @MethodSource("javaVersions")
+    void formattingFindingEndToEnd(int java) throws IOException {
+        Path dir = fresh("formatting-" + java);
+        Path head = copy(FIXTURE.resolve("head"), dir.resolve("head"));
+        Path out = Files.createDirectories(dir.resolve("out"));
+        Files.writeString(head.resolve(".quality.yml"), """
+                quality:
+                  java:
+                    version: 21
+                  checkstyle:
+                    enabled: false
+                  pmd:
+                    enabled: false
+                  spotbugs:
+                    enabled: false
+                  architecture:
+                    enabled: false
+                  formatting:
+                    enabled: true
+                    style: aosp
+                """);
+        // Calc.java as `gjf --aosp` prints it (the fixture's own copy is not formatted that way).
+        Files.writeString(head.resolve("src/main/java/tiny/Calc.java"), """
+                package tiny;
+
+                /** CiImageIT fixture. */
+                public final class Calc {
+
+                    private Calc() {}
+
+                    public static int twice(int x) {
+                        return x * 2;
+                    }
+
+                    public static int Thrice(int x) {
+                        return x * 3;
+                    }
+                }
+                """);
+        Files.writeString(head.resolve("src/main/java/tiny/Messy.java"),
+                "package tiny;\npublic final class  Messy{private Messy(){}\n  static int one(){return 1;}}\n");
+        openUp(dir);
+
+        Result r = docker("run", "--rm", "--network", "none", mount(head, "/work/head"), mount(out, "/out"),
+                image(java), "--mode", "push", "--head-sha", HEAD_SHA, "--head", "/work/head", "--out", "/out/report");
+        assertThat(r.exit()).as(r.output()).isZero();
+
+        JsonNode report = JSON.readTree(out.resolve("report/report.json").toFile());
+        List<JsonNode> findings = StreamSupport.stream(report.path("findings").spliterator(), false).toList();
+        assertThat(findings).as(report.toString()).hasSize(1);
+        JsonNode f = findings.get(0);
+        assertThat(f.path("rule").asText()).isEqualTo("NotFormatted");
+        assertThat(f.path("category").asText()).isEqualTo("FORMATTING");
+        assertThat(f.path("severity").asText()).isEqualTo("MINOR");
+        assertThat(f.path("file").asText()).isEqualTo("src/main/java/tiny/Messy.java");
+        assertThat(f.path("line").isNull()).isTrue();
+        assertThat(f.path("autoFixable").asBoolean()).isTrue();
+        assertThat(report.path("summary").path("scores").path("measured").toString()).contains("FORMATTING");
+    }
+
+    private static final String SPEC = """
+            openapi: 3.0.3
+            info:
+              title: CiImageIT
+              version: "1"
+            paths:
+              %s:
+                get:
+                  operationId: ping
+                  responses:
+                    "200":
+                      description: ok
+            """;
+
+    private static final String SPEC_DIFF = """
+            diff --git a/contracts/openapi.yaml b/contracts/openapi.yaml
+            index 1111111..2222222 100644
+            --- a/contracts/openapi.yaml
+            +++ b/contracts/openapi.yaml
+            @@ -6 +6 @@ paths:
+            -  /ping:
+            +  /pong:
+            """;
+
+    /** Contracts only (no other analyzer), config from the base. */
+    private static final String CONTRACTS_ONLY = """
+            quality:
+              java:
+                version: 21
+              checkstyle:
+                enabled: false
+              pmd:
+                enabled: false
+              spotbugs:
+                enabled: false
+              architecture:
+                enabled: false
+              contracts:
+                enabled: true
+                openapi: contracts/openapi.yaml
+            """;
+
+    private Result contractRun(int java, Path dir, String baseSpec, String headSpec) throws IOException {
+        Path base = copy(FIXTURE.resolve("base"), dir.resolve("base"));
+        Path head = copy(FIXTURE.resolve("head"), dir.resolve("head"));
+        Path out = Files.createDirectories(dir.resolve("out"));
+        for (Path tree : List.of(base, head)) {
+            Files.writeString(tree.resolve(".quality.yml"), CONTRACTS_ONLY);
+        }
+        if (baseSpec != null) {
+            Files.createDirectories(base.resolve("contracts"));
+            Files.writeString(base.resolve("contracts/openapi.yaml"), baseSpec);
+        }
+        if (headSpec != null) {
+            Files.createDirectories(head.resolve("contracts"));
+            Files.writeString(head.resolve("contracts/openapi.yaml"), headSpec);
+        }
+        Path diff = Files.writeString(dir.resolve("pr.diff"), SPEC_DIFF);
+        openUp(dir);
+        return docker("run", "--rm", "--network", "none", mount(base, "/work/base"), mount(head, "/work/head"),
+                mount(diff, "/work/pr.diff"), mount(out, "/out"), image(java), "--mode", "pull_request",
+                "--head", "/work/head", "--base", "/work/base", "--diff", "/work/pr.diff", "--out", "/out/report",
+                "--head-sha", HEAD_SHA, "--base-sha", BASE_SHA);
+    }
+
+    /** A renamed path is an oasdiff ERR: one CRITICAL NEW CONTRACT finding on the spec, the gate FAILS. */
+    @ParameterizedTest(name = "java {0}")
+    @MethodSource("javaVersions")
+    void contractBreakingChangeEndToEnd(int java) throws IOException {
+        Path dir = fresh("contract-breaking-" + java);
+        Result r = contractRun(java, dir, SPEC.formatted("/ping"), SPEC.formatted("/pong"));
+
+        assertThat(r.exit()).as(r.output()).isEqualTo(1);
+        JsonNode report = JSON.readTree(dir.resolve("out/report/report.json").toFile());
+        assertThat(report.path("summary").path("gate").asText()).isEqualTo("FAILED");
+        List<JsonNode> findings = StreamSupport.stream(report.path("findings").spliterator(), false).toList();
+        assertThat(findings).as(report.toString()).hasSize(1);
+        JsonNode f = findings.get(0);
+        assertThat(f.path("category").asText()).isEqualTo("CONTRACT");
+        assertThat(f.path("severity").asText()).isEqualTo("CRITICAL");
+        assertThat(f.path("status").asText()).isEqualTo("NEW");
+        assertThat(f.path("file").asText()).isEqualTo("contracts/openapi.yaml");
+        assertThat(f.path("rule").asText()).isEqualTo("api-path-removed-without-deprecation");
+        assertThat(report.path("summary").path("scores").path("measured").toString()).contains("CONTRACT");
+    }
+
+    /** A new spec has nothing to be compared with: skipped with a note, no finding, CONTRACT not measured. */
+    @ParameterizedTest(name = "java {0}")
+    @MethodSource("javaVersions")
+    void contractNewSpecIsSkippedWithNote(int java) throws IOException {
+        Path dir = fresh("contract-new-" + java);
+        Result r = contractRun(java, dir, null, SPEC.formatted("/pong"));
+
+        assertThat(r.exit()).as(r.output()).isZero();
+        JsonNode report = JSON.readTree(dir.resolve("out/report/report.json").toFile());
+        assertThat(report.path("summary").path("gate").asText()).isEqualTo("PASSED");
+        assertThat(report.path("findings")).isEmpty();
+        assertThat(report.path("summary").path("baseNote").asText()).contains("does not exist in the base");
+        assertThat(report.path("summary").path("scores").path("measured").toString()).doesNotContain("CONTRACT");
+    }
+
+    /**
+     * Dependencies enabled, fixture pinned to a known vulnerable version: osv-scanner reports it as DEPENDENCY findings
+     * on the module's pom.xml. Needs the network (Maven Central and osv.dev); skipped when osv.dev is unreachable.
+     */
+    @ParameterizedTest(name = "java {0}")
+    @MethodSource("javaVersions")
+    void dependencyFindingEndToEnd(int java) throws IOException {
+        assumeTrue(osvReachable(), "osv.dev not reachable; skipping the dependency analyzer test");
+        Path dir = fresh("dependencies-" + java);
+        Path head = copy(FIXTURE.resolve("head"), dir.resolve("head"));
+        Path out = Files.createDirectories(dir.resolve("out"));
+        Path pom = head.resolve("pom.xml");
+        Files.writeString(pom, Files.readString(pom).replace("</project>", """
+                  <dependencies>
+                    <dependency>
+                      <groupId>org.apache.logging.log4j</groupId>
+                      <artifactId>log4j-core</artifactId>
+                      <version>2.14.1</version>
+                    </dependency>
+                  </dependencies>
+                </project>
+                """));
+        Files.writeString(head.resolve(".quality.yml"), """
+                quality:
+                  java:
+                    version: 21
+                  checkstyle:
+                    enabled: false
+                  pmd:
+                    enabled: false
+                  spotbugs:
+                    enabled: false
+                  architecture:
+                    enabled: false
+                  dependencies:
+                    enabled: true
+                """);
+        openUp(dir);
+
+        Result r = docker("run", "--rm", mount(head, "/work/head"), mount(out, "/out"), image(java), "--mode", "push",
+                "--head-sha", HEAD_SHA, "--head", "/work/head", "--out", "/out/report");
+        assertThat(r.exit()).as(r.output()).isZero();
+
+        JsonNode report = JSON.readTree(out.resolve("report/report.json").toFile());
+        List<JsonNode> findings = StreamSupport.stream(report.path("findings").spliterator(), false).toList();
+        assertThat(findings).as(report.toString()).isNotEmpty().allSatisfy(f -> {
+            assertThat(f.path("category").asText()).isEqualTo("DEPENDENCY");
+            assertThat(f.path("file").asText()).isEqualTo("pom.xml");
+            assertThat(f.path("line").isNull()).isTrue();
+            assertThat(f.path("message").asText()).startsWith("org.apache.logging.log4j:log4j-")
+                    .contains(":2.14.1 is affected by "); // log4j-core and its transitive log4j-api
+        });
+        assertThat(findings).extracting(f -> f.path("severity").asText()).contains("CRITICAL");
+        assertThat(findings).extracting(f -> f.path("fingerprint").asText()).doesNotHaveDuplicates();
+        assertThat(report.path("summary").path("scores").path("measured").toString()).contains("DEPENDENCY");
+    }
+
+    private static boolean osvReachable() {
+        try {
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) java.net.URI.create("https://api.osv.dev/")
+                    .toURL().openConnection();
+            c.setConnectTimeout(5000);
+            c.setReadTimeout(5000);
+            c.getResponseCode();
+            return true;
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
     }
 
     @ParameterizedTest(name = "java {0}")
@@ -450,11 +728,15 @@ class CiImageIT {
     }
 
     private static String toolsetVersion() throws IOException {
+        return toolsetProperties().getProperty("toolset.version");
+    }
+
+    private static Properties toolsetProperties() throws IOException {
         Properties p = new Properties();
         try (InputStream in = CiImageIT.class.getResourceAsStream("/toolset.properties")) {
             p.load(in);
         }
-        return p.getProperty("toolset.version");
+        return p;
     }
 
     private static boolean dockerAvailable() {

@@ -34,6 +34,7 @@ public final class MavenCommandBuilder {
     private static final String CHECKSTYLE_PLUGIN = "org.apache.maven.plugins:maven-checkstyle-plugin";
     private static final String PMD_PLUGIN = "org.apache.maven.plugins:maven-pmd-plugin";
     private static final String SPOTBUGS_PLUGIN = "com.github.spotbugs:spotbugs-maven-plugin";
+    private static final String CYCLONEDX_PLUGIN = "org.cyclonedx:cyclonedx-maven-plugin";
     private static final List<String> PMD_MODULES = List.of("pmd-core", "pmd-java", "pmd-javascript", "pmd-jsp");
 
     public List<String> build(QualityConfig cfg, String module, Toolset toolset, String workDir) {
@@ -79,6 +80,14 @@ public final class MavenCommandBuilder {
             argv.add("-Dspotbugs.threshold=" + threshold(spotbugs.threshold()));
             argv.add("-Dspotbugs.maxHeap=1024");
             goals.add(SPOTBUGS_PLUGIN + ":" + toolset.get("spotbugs.plugin") + ":spotbugs");
+        }
+        if (cfg.dependencies() != null && cfg.dependencies().enabled()) {
+            // The SBOM (target/bom.json) is what osv-scanner reads after Maven. A user property beats a <skip> in the
+            // analyzed pom's properties.
+            argv.add("-Dcyclonedx.skip=false");
+            argv.add("-DoutputFormat=json");
+            argv.add("-DoutputName=bom");
+            goals.add(CYCLONEDX_PLUGIN + ":" + toolset.get("cyclonedx.plugin") + ":makeAggregateBom");
         }
         argv.addAll(goals);
         return List.copyOf(argv);

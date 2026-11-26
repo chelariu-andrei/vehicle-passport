@@ -96,4 +96,20 @@ class FingerprinterTest {
         assertThat(one(raw("A.java", 9, 9, "msg"), lines)).isEqualTo(one(raw("A.java", null, null, "msg"), lines));
         assertThat(one(raw("A.java", 9, 9, "msg"), lines)).isNotEqualTo(one(raw("A.java", 9, 9, "other"), lines));
     }
+
+    /** A file-level finding (formatting: no line) fingerprints on tool, rule, file and message, not on content. */
+    @Test
+    void nullLineFindingsUseMessage_andSurviveUnrelatedEdits() {
+        RawFinding f = new RawFinding("formatting", "NotFormatted", null, Category.FORMATTING, Severity.MINOR,
+                "server/A.java", null, null, "File is not formatted with google-java-format: server/A.java", Map.of());
+
+        String before = one(f, List.of("class A {", "  int x;", "}"));
+        String afterEdit = one(f, List.of("// header", "class A {", "  int y;", "  int z;", "}"));
+
+        assertThat(afterEdit).isEqualTo(before);
+        assertThat(one(f, null)).isEqualTo(before);
+        RawFinding other = new RawFinding("formatting", "NotFormatted", null, Category.FORMATTING, Severity.MINOR,
+                "server/B.java", null, null, "File is not formatted with google-java-format: server/B.java", Map.of());
+        assertThat(one(other, List.of("class A {", "  int x;", "}"))).isNotEqualTo(before);
+    }
 }

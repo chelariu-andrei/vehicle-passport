@@ -14,7 +14,9 @@ import jakarta.enterprise.context.ApplicationScoped;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 import org.w3c.dom.Element;
 
@@ -27,6 +29,11 @@ public class SpotbugsAdapter implements AnalyzerPort {
     @Override
     public String tool() {
         return "spotbugs";
+    }
+
+    @Override
+    public Set<Category> categories() {
+        return EnumSet.of(Category.CODE_STYLE, Category.BUG, Category.SECURITY);
     }
 
     @Override

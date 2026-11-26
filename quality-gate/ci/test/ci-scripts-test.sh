@@ -70,6 +70,7 @@ relevance() { # path -> true|false
     git -C "$repo" reset -q --hard "$base"
 }
 assert_eq "relevance server" true "$(relevance server/x.java)"
+assert_eq "relevance contracts" true "$(relevance contracts/openapi.yaml)"
 assert_eq "relevance mobile" false "$(relevance mobile/a.ts)"
 assert_eq "relevance .quality.yml" true "$(relevance .quality.yml)"
 assert_eq "relevance quality-gate" true "$(relevance quality-gate/app/Foo.java)"
@@ -77,6 +78,7 @@ assert_eq "relevance workflow" true "$(relevance .github/workflows/quality-gate.
 assert_eq "relevance other workflow" false "$(relevance .github/workflows/mobile.yml)"
 assert_eq "relevance docs" false "$(relevance docs/a.md)"
 assert_eq "relevance lookalike dir" false "$(relevance server-notes/a.md)"
+assert_eq "relevance lookalike contracts dir" false "$(relevance contracts-old/a.md)"
 mkdir -p "$repo/server" "$repo/mobile"; echo y >> "$repo/server/a.java"; echo z >> "$repo/mobile/b.ts"
 git -C "$repo" add -A && git -C "$repo" commit -qm both
 assert_eq "relevance mixed" true "$(cd "$repo" && bash "$ci/relevance.sh" "$base" HEAD)"
@@ -245,6 +247,9 @@ if [ -f "$wf" ]; then
     gate_docker=$(grep -n "^ *docker run " "$wf" | head -n 1 | cut -d: -f1)
     assert_eq "set +e precedes docker run" 1 "$([ -n "$gate_set_e" ] && [ -n "$gate_docker" ] && [ "$gate_set_e" -lt "$gate_docker" ] && echo 1 || echo 0)"
 fi
+
+# --- format.sh (local formatting action) -------------------------------------------------------------------------
+if bash "$here/format-test.sh" > "$tmp/format-test.out" 2>&1; then ok; else bad "format-test.sh: $(tail -n 5 "$tmp/format-test.out")"; fi
 
 echo "ci-scripts-test: $((checks - fails))/$checks checks passed"
 [ "$fails" -eq 0 ]

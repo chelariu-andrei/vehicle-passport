@@ -140,7 +140,7 @@ jobs:
           fi
           echo "run=$relevant" >> "$GITHUB_OUTPUT"
           if [ "$relevant" != true ]; then
-            msg="Quality Gate: no changes under server/**, quality-gate/**, .quality.yml or the gate workflow; nothing to analyze, check passes."
+            msg="Quality Gate: no changes under server/**, contracts/**, quality-gate/**, .quality.yml or the gate workflow; nothing to analyze, check passes."
             echo "::notice::$msg"
             echo "$msg" >> "$GITHUB_STEP_SUMMARY"
           fi
@@ -321,8 +321,8 @@ jobs:
       - name: Job summary
         if: always() && steps.relevance.outputs.run == 'true'
         run: |
-          # Run-specific Mermaid diagram and top findings first, then the category table of the Check run.
-          for f in diagram.md summary.md; do
+          # summary.md = the run-specific diagram and top findings, then the category table (same text as the Check run).
+          for f in summary.md; do
             if [ -f "$RUNNER_TEMP/qg-report/$f" ]; then
               cat "$RUNNER_TEMP/qg-report/$f" >> "$GITHUB_STEP_SUMMARY"
               printf '\n' >> "$GITHUB_STEP_SUMMARY"
