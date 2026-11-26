@@ -18,4 +18,9 @@ public interface AnalyzerPort {
 
     /** Parses the reports; every returned file path is repo-relative and uses {@code /}. */
     List<RawFinding> parse(List<Path> reports, Path repoRoot, String module);
+
+    /** Number of failed test cases in the reports that are not findings of this analyzer; 0 unless it reads tests. */
+    default int countTestFailures(List<Path> reports) {
+        return 0;
+    }
 }

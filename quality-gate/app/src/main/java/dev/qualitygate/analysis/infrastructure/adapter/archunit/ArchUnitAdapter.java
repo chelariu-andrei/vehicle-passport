@@ -8,6 +8,7 @@ import dev.qualitygate.shared.kernel.Category;
 import dev.qualitygate.shared.kernel.QualityConfig;
 import dev.qualitygate.shared.kernel.RawFinding;
 import dev.qualitygate.shared.kernel.Severity;
+import jakarta.enterprise.context.ApplicationScoped;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -22,6 +23,7 @@ import org.w3c.dom.NodeList;
  * Reads ArchUnit rule violations out of surefire XML reports. Each violation line of an
  * {@code Architecture Violation} failure becomes one finding; other test failures are only counted.
  */
+@ApplicationScoped
 public class ArchUnitAdapter implements AnalyzerPort {
 
     private static final String MARKER = "Architecture Violation";
@@ -60,6 +62,7 @@ public class ArchUnitAdapter implements AnalyzerPort {
     }
 
     /** Number of failed or errored test cases that are not ArchUnit rule violations. */
+    @Override
     public int countTestFailures(List<Path> reports) {
         int count = 0;
         for (Path report : reports) {

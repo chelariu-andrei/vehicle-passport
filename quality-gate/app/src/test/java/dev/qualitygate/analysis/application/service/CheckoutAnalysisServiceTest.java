@@ -1,0 +1,333 @@
+package dev.qualitygate.analysis.application.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import dev.qualitygate.analysis.application.port.out.FingerprintPort;
+import dev.qualitygate.analysis.application.port.out.MavenRunnerPort;
+import dev.qualitygate.analysis.infrastructure.adapter.archunit.ArchUnitAdapter;
+import dev.qualitygate.analysis.infrastructure.adapter.checkstyle.CheckstyleAdapter;
+import dev.qualitygate.finding.domain.service.Fingerprinter;
+import dev.qualitygate.shared.kernel.BaselineStatus;
+import dev.qualitygate.shared.kernel.CheckoutAnalysis;
+import dev.qualitygate.shared.kernel.Finding;
+import dev.qualitygate.shared.kernel.QualityConfig;
+import dev.qualitygate.shared.kernel.Severity;
+import dev.qualitygate.shared.kernel.SpotbugsConfig;
+import dev.qualitygate.shared.kernel.ToolConfig;
+import dev.qualitygate.shared.kernel.Toolset;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class CheckoutAnalysisServiceTest {
+
+    private static final Path FIXTURES = Path.of("src/test/resources/fixtures");
+    private static final String PURGE = "server/src/main/java/com/vehiclepassport/server/account/application/"
+            + "service/AccountPurgeService.java";
+    private static final Toolset TOOLSET = new Toolset("1", Map.of(
+            "checkstyle.plugin", "3.6.0", "checkstyle.engine", "14.4.0",
+            "pmd.plugin", "3.28.0", "pmd.engine", "7.29.0",
+            "spotbugs.plugin", "4.10.5.0", "spotbugs.engine", "4.10.5", "findsecbugs", "1.14.0"));
+    private static final Fingerprinter FINGERPRINTER = new Fingerprinter();
+    private static final FingerprintPort FINGERPRINTS = FINGERPRINTER::fingerprints;
+
+    @TempDir
+    Path tmp;
+
+    private static QualityConfig cfg(boolean architecture) {
+        return new QualityConfig(25, List.of("server"), Severity.MAJOR, false,
+                new ToolConfig(true, "preset:default"), new ToolConfig(false, "preset:default"),
+                new SpotbugsConfig(false, false, "medium"), architecture, List.of(), "", "hash");
+    }
+
+    private static CheckoutAnalysisService service(FakeRunner runner, Duration timeout) {
+        return new CheckoutAnalysisService(List.of(new CheckstyleAdapter(), new ArchUnitAdapter()), () -> runner,
+                () -> TOOLSET, FINGERPRINTS, timeout);
+    }
+
+    private static CheckoutAnalysisService service(FakeRunner runner) {
+        return service(runner, Duration.ofMinutes(20));
+    }
+
+    private Path checkout(String name, String fixtureDir) throws IOException {
+        Path target = tmp.resolve(name);
+        copyTree(FIXTURES.resolve("ci").resolve(fixtureDir), target);
+        return target;
+    }
+
+    @Test
+    void findingsAreRepoRelative_andFingerprintedFromCheckoutLines() throws IOException {
+        Path head = checkout("a", "head");
+
+        CheckoutAnalysis result = service(FakeRunner.ok()).analyze(head, cfg(false));
+
+        assertThat(result.buildSucceeded()).isTrue();
+        assertThat(result.error()).isNull();
+        assertThat(result.findings()).hasSize(27);
+        Finding purge = byFile(result, PURGE);
+        assertThat(purge.raw().file()).isEqualTo(PURGE);
+        assertThat(purge.raw().line()).isEqualTo(35);
+        assertThat(purge.fingerprint()).hasSize(64);
+        assertThat(purge.snippetStartLine()).isEqualTo(32);
+        assertThat(purge.snippet()).hasSize(7);
+        assertThat(purge.snippet().get(3)).isEqualTo("        } catch (RuntimeException e) {");
+        assertThat(purge.status()).isEqualTo(BaselineStatus.EXISTING);
+        assertThat(purge.inDiff()).isFalse();
+        assertThat(purge.gating()).isFalse();
+        assertThat(result.findings()).allSatisfy(f -> assertThat(f.raw().file()).doesNotContain("\\")
+                .doesNotStartWith("/"));
+        assertThat(result.kloc()).isEqualTo(1.0);
+    }
+
+    @Test
+    void fileMissingFromCheckout_findingKept_withoutSnippet() throws IOException {
+        Path head = checkout("a", "head");
+
+        CheckoutAnalysis result = service(FakeRunner.ok()).analyze(head, cfg(false));
+
+        Finding missing = result.findings().stream()
+                .filter(f -> f.raw().file().endsWith("FuelEntry.java")).findFirst().orElseThrow();
+        assertThat(missing.snippet()).isEmpty();
+        assertThat(missing.fingerprint()).hasSize(64);
+    }
+
+    @Test
+    void sameContentInTwoCheckoutDirs_sameFingerprints() throws IOException {
+        Path a = checkout("a", "head");
+        Path b = checkout("b", "head");
+
+        List<String> fa = fingerprints(service(FakeRunner.ok()).analyze(a, cfg(false)));
+        List<String> fb = fingerprints(service(FakeRunner.ok()).analyze(b, cfg(false)));
+
+        assertThat(fa).hasSize(27).isEqualTo(fb).doesNotHaveDuplicates();
+    }
+
+    @Test
+    void changedFlaggedLine_changesOnlyThatFingerprint() throws IOException {
+        CheckoutAnalysis head = service(FakeRunner.ok()).analyze(checkout("a", "head"), cfg(false));
+        CheckoutAnalysis base = service(FakeRunner.ok()).analyze(checkout("b", "base"), cfg(false));
+
+        List<String> different = new ArrayList<>(fingerprints(head));
+        different.removeAll(fingerprints(base));
+        assertThat(different).containsExactly(byFile(head, PURGE).fingerprint());
+    }
+
+    @Test
+    void crlfCheckout_sameFingerprintsAsLf() throws IOException {
+        Path lf = checkout("a", "head");
+        Path crlf = checkout("b", "head");
+        try (Stream<Path> files = Files.walk(crlf)) {
+            for (Path f : files.filter(p -> p.toString().endsWith(".java")).toList()) {
+                String text = Files.readString(f).replace("\r\n", "\n").replace("\n", "\r\n");
+                Files.writeString(f, text);
+            }
+        }
+
+        assertThat(fingerprints(service(FakeRunner.ok()).analyze(crlf, cfg(false))))
+                .isEqualTo(fingerprints(service(FakeRunner.ok()).analyze(lf, cfg(false))));
+    }
+
+    @Test
+    void runsMavenPerModule_withGeneratedSettings_andConfiguredTimeout() throws IOException {
+        Path head = checkout("a", "head");
+        FakeRunner runner = FakeRunner.ok();
+
+        service(runner, Duration.ofMinutes(7)).analyze(head, cfg(false));
+
+        assertThat(runner.calls).hasSize(1);
+        assertThat(runner.workdirs.get(0)).isEqualTo(head);
+        assertThat(runner.timeouts.get(0)).isEqualTo(Duration.ofMinutes(7));
+        List<String> argv = runner.calls.get(0);
+        assertThat(argv).doesNotContain("mvn").contains("-f", "server/pom.xml");
+        assertThat(argv.get(argv.indexOf("-s") + 1)).endsWith("/.qg/settings.xml");
+        String settings = Files.readString(head.resolve(".qg/settings.xml"));
+        assertThat(settings).contains("qg.plugin.checkstyle.coordinates");
+    }
+
+    @Test
+    void compileFailure_buildFailedWithLogTail() throws IOException {
+        Path head = checkout("a", "head");
+        FakeRunner runner = FakeRunner.failing(new MavenRunnerPort.MavenResult(1, false, "COMPILATION ERROR", "full"));
+
+        CheckoutAnalysis result = service(runner).analyze(head, cfg(false));
+
+        assertThat(result.buildSucceeded()).isFalse();
+        assertThat(result.error()).contains("server").contains("1");
+        assertThat(result.logTail()).isEqualTo("COMPILATION ERROR");
+        assertThat(result.findings()).isEmpty();
+    }
+
+    @Test
+    void timeout_buildFailed() throws IOException {
+        Path head = checkout("a", "head");
+        FakeRunner runner = FakeRunner.failing(new MavenRunnerPort.MavenResult(-1, true, "last lines", "full"));
+
+        CheckoutAnalysis result = service(runner, Duration.ofMinutes(20)).analyze(head, cfg(false));
+
+        assertThat(result.buildSucceeded()).isFalse();
+        assertThat(result.error()).containsIgnoringCase("timed out").contains("20");
+        assertThat(result.logTail()).isEqualTo("last lines");
+    }
+
+    @Test
+    void timeoutEvenWithReports_buildFailed() throws IOException {
+        Path head = checkout("a", "head");
+        FakeRunner runner = FakeRunner.withReports(new MavenRunnerPort.MavenResult(-1, true, "t", "f"));
+
+        assertThat(service(runner).analyze(head, cfg(false)).buildSucceeded()).isFalse();
+    }
+
+    @Test
+    void nonZeroExitButReportsPresent_buildSucceeded() throws IOException {
+        Path head = checkout("a", "head");
+        FakeRunner runner = FakeRunner.withReports(new MavenRunnerPort.MavenResult(1, false, "tests failed", "f"));
+
+        CheckoutAnalysis result = service(runner).analyze(head, cfg(false));
+
+        assertThat(result.buildSucceeded()).isTrue();
+        assertThat(result.findings()).hasSize(27);
+    }
+
+    @Test
+    void malformedReport_buildFailed() throws IOException {
+        Path head = checkout("a", "head");
+        FakeRunner runner = FakeRunner.ok();
+        runner.corruptReports = true;
+
+        CheckoutAnalysis result = service(runner).analyze(head, cfg(false));
+
+        assertThat(result.buildSucceeded()).isFalse();
+        assertThat(result.error()).contains("checkstyle");
+    }
+
+    @Test
+    void architectureReports_countedAsFindingsAndTestFailures() throws IOException {
+        Path head = checkout("a", "head");
+
+        CheckoutAnalysis result = service(FakeRunner.ok()).analyze(head, cfg(true));
+
+        assertThat(result.findings()).anyMatch(f -> f.raw().tool().equals("archunit"));
+        assertThat(result.testFailures()).isEqualTo(new ArchUnitAdapter().countTestFailures(
+                List.of(FIXTURES.resolve("surefire-ArchitectureTest.xml"))));
+    }
+
+    @Test
+    void klocCountsNonBlankMainLinesOnly() throws IOException {
+        Path head = checkout("a", "head");
+        Path big = head.resolve("server/src/main/java/Big.java");
+        Files.writeString(big, "int x;\n\n  \n".repeat(2500));
+
+        CheckoutAnalysis result = service(FakeRunner.ok()).analyze(head, cfg(false));
+
+        // 3 fixture files x 55 non-blank lines + 2500 in Big.java; src/test is ignored
+        assertThat(result.kloc()).isEqualTo((165 + 2500) / 1000.0);
+    }
+
+    @Test
+    void doesNotModifyTrackedFiles() throws IOException {
+        Path head = checkout("a", "head");
+        Map<String, String> before = snapshot(head);
+
+        service(FakeRunner.ok()).analyze(head, cfg(false));
+
+        Map<String, String> after = snapshot(head);
+        before.forEach((path, content) -> assertThat(after).containsEntry(path, content));
+        after.keySet().stream().filter(p -> !before.containsKey(p))
+                .forEach(p -> assertThat(p).matches("^(\\.qg/.*|server/target/.*)$"));
+        assertThat(after.keySet().stream().filter(p -> p.startsWith(".qg/"))).containsExactly(".qg/settings.xml");
+    }
+
+    private static Finding byFile(CheckoutAnalysis result, String file) {
+        return result.findings().stream().filter(f -> file.equals(f.raw().file())).findFirst().orElseThrow();
+    }
+
+    private static List<String> fingerprints(CheckoutAnalysis result) {
+        return result.findings().stream().map(Finding::fingerprint).toList();
+    }
+
+    private static Map<String, String> snapshot(Path root) throws IOException {
+        Map<String, String> out = new TreeMap<>();
+        try (Stream<Path> files = Files.walk(root)) {
+            for (Path f : files.filter(Files::isRegularFile).toList()) {
+                out.put(root.relativize(f).toString().replace('\\', '/'), Files.readString(f));
+            }
+        }
+        return out;
+    }
+
+    private static void copyTree(Path from, Path to) throws IOException {
+        try (Stream<Path> files = Files.walk(from)) {
+            for (Path f : files.toList()) {
+                Path dest = to.resolve(from.relativize(f).toString());
+                if (Files.isDirectory(f)) {
+                    Files.createDirectories(dest);
+                } else {
+                    Files.createDirectories(dest.getParent());
+                    Files.copy(f, dest, StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
+        }
+    }
+
+    /** Stands in for mvn: drops the Task 4 report fixtures where the plugins would write them. */
+    private static final class FakeRunner implements MavenRunnerPort {
+        final List<List<String>> calls = new ArrayList<>();
+        final List<Path> workdirs = new ArrayList<>();
+        final List<Duration> timeouts = new ArrayList<>();
+        private final MavenResult result;
+        private final boolean writeReports;
+        boolean corruptReports;
+
+        private FakeRunner(MavenResult result, boolean writeReports) {
+            this.result = result;
+            this.writeReports = writeReports;
+        }
+
+        static FakeRunner ok() {
+            return new FakeRunner(new MavenResult(0, false, "BUILD SUCCESS", "full"), true);
+        }
+
+        static FakeRunner failing(MavenResult result) {
+            return new FakeRunner(result, false);
+        }
+
+        static FakeRunner withReports(MavenResult result) {
+            return new FakeRunner(result, true);
+        }
+
+        @Override
+        public MavenResult run(Path workdir, List<String> argv, Duration timeout) {
+            calls.add(argv);
+            workdirs.add(workdir);
+            timeouts.add(timeout);
+            if (writeReports) {
+                try {
+                    Path target = workdir.resolve("server/target");
+                    Files.createDirectories(target.resolve("surefire-reports"));
+                    Path checkstyle = target.resolve("checkstyle-result.xml");
+                    if (corruptReports) {
+                        Files.writeString(checkstyle, "<checkstyle", StandardCharsets.UTF_8);
+                    } else {
+                        Files.copy(FIXTURES.resolve("checkstyle-result.xml"), checkstyle);
+                    }
+                    Files.copy(FIXTURES.resolve("surefire-ArchitectureTest.xml"),
+                            target.resolve("surefire-reports/TEST-ArchitectureTest.xml"));
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            }
+            return result;
+        }
+    }
+}

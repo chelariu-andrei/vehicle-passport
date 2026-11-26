@@ -1,0 +1,250 @@
+package dev.qualitygate.analysis.application.service;
+
+import dev.qualitygate.analysis.application.port.in.AnalyzeCheckoutUseCase;
+import dev.qualitygate.analysis.application.port.out.AnalyzerPort;
+import dev.qualitygate.analysis.application.port.out.FingerprintPort;
+import dev.qualitygate.analysis.application.port.out.MavenRunnerPort;
+import dev.qualitygate.analysis.application.port.out.MavenRunnerPort.MavenResult;
+import dev.qualitygate.analysis.application.port.out.ToolsetPort;
+import dev.qualitygate.analysis.domain.service.MavenCommandBuilder;
+import dev.qualitygate.shared.config.QgConfig;
+import dev.qualitygate.shared.kernel.BaselineStatus;
+import dev.qualitygate.shared.kernel.CheckoutAnalysis;
+import dev.qualitygate.shared.kernel.Finding;
+import dev.qualitygate.shared.kernel.QualityConfig;
+import dev.qualitygate.shared.kernel.RawFinding;
+import dev.qualitygate.shared.kernel.Toolset;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.inject.Instance;
+import jakarta.inject.Inject;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystems;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.PathMatcher;
+import java.nio.file.StandardOpenOption;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
+
+/**
+ * Builds and analyzes one checkout: Maven per module, report parsing, fingerprints, snippets and KLOC. Nothing is
+ * persisted, and nothing is written in the checkout except {@code .qg/settings.xml}.
+ */
+@ApplicationScoped
+public class CheckoutAnalysisService implements AnalyzeCheckoutUseCase {
+
+    private static final int SNIPPET_CONTEXT = 3;
+    private static final long MAX_SOURCE_BYTES = 5L * 1024 * 1024;
+    private static final String QG_DIR = ".qg";
+
+    private final List<AnalyzerPort> analyzers;
+    private final Supplier<MavenRunnerPort> runner;
+    private final ToolsetPort toolsetPort;
+    private final FingerprintPort fingerprinter;
+    private final Duration timeout;
+    private final MavenCommandBuilder commandBuilder = new MavenCommandBuilder();
+
+    @Inject
+    public CheckoutAnalysisService(Instance<AnalyzerPort> analyzers, Instance<MavenRunnerPort> runner,
+                                   ToolsetPort toolsetPort, FingerprintPort fingerprinter, QgConfig config) {
+        this(analyzers.stream().toList(), runner::get, toolsetPort, fingerprinter, config.analysisTimeout());
+    }
+
+    /** The runner is resolved per analysis, so an application without a runner bean still starts. */
+    CheckoutAnalysisService(List<AnalyzerPort> analyzers, Supplier<MavenRunnerPort> runner, ToolsetPort toolsetPort,
+                            FingerprintPort fingerprinter, Duration timeout) {
+        this.analyzers = List.copyOf(analyzers);
+        this.runner = runner;
+        this.toolsetPort = toolsetPort;
+        this.fingerprinter = fingerprinter;
+        this.timeout = timeout;
+    }
+
+    @Override
+    public CheckoutAnalysis analyze(Path checkout, QualityConfig cfg) {
+        Path root = checkout.toAbsolutePath().normalize();
+        String work = root.toString().replace('\\', '/');
+        Toolset toolset = toolsetPort.toolset();
+        try {
+            writeSettings(root, commandBuilder.settingsXml(cfg, toolset, work));
+        } catch (IOException e) {
+            return CheckoutAnalysis.failed("Cannot write " + MavenCommandBuilder.SETTINGS_RELATIVE_PATH + ": "
+                    + e.getMessage(), "");
+        }
+
+        List<AnalyzerPort> enabled = analyzers.stream().filter(a -> a.enabled(cfg)).toList();
+        List<RawFinding> raw = new ArrayList<>();
+        int testFailures = 0;
+        long nonBlankLines = 0;
+        List<String> modules = cfg.modules().isEmpty() ? List.of(".") : cfg.modules();
+
+        for (String module : modules) {
+            Path moduleDir = root.resolve(module).normalize();
+            if (!moduleDir.startsWith(root)) {
+                return CheckoutAnalysis.failed("Module " + module + " is outside the checkout", "");
+            }
+            List<String> argv = new ArrayList<>(commandBuilder.build(cfg, module, toolset, work));
+            if (!argv.isEmpty() && "mvn".equals(argv.get(0))) {
+                argv.remove(0); // the runner supplies the executable
+            }
+            MavenResult result = runner.get().run(root, argv, timeout);
+            if (result.timedOut()) {
+                return CheckoutAnalysis.failed("Maven timed out after " + describe(timeout) + " in module "
+                        + module, result.logTail100());
+            }
+
+            Map<AnalyzerPort, List<Path>> reports = new HashMap<>();
+            boolean anyReport = false;
+            for (AnalyzerPort analyzer : enabled) {
+                List<Path> found = collectReports(moduleDir, analyzer.reportGlobs());
+                reports.put(analyzer, found);
+                anyReport |= !found.isEmpty();
+            }
+            if (result.exitCode() != 0 && !anyReport) {
+                return CheckoutAnalysis.failed("Maven exited with code " + result.exitCode() + " in module "
+                        + module + " and produced no reports", result.logTail100());
+            }
+
+            for (AnalyzerPort analyzer : enabled) {
+                List<Path> found = reports.get(analyzer);
+                if (found.isEmpty()) {
+                    continue;
+                }
+                try {
+                    raw.addAll(analyzer.parse(found, root, module));
+                    testFailures += analyzer.countTestFailures(found);
+                } catch (RuntimeException e) {
+                    return CheckoutAnalysis.failed("Cannot read the " + analyzer.tool() + " report of module "
+                            + module + ": " + e.getMessage(), result.logTail100());
+                }
+            }
+            nonBlankLines += countNonBlankLines(moduleDir.resolve("src/main/java"));
+        }
+
+        return new CheckoutAnalysis(true, null, null, toFindings(root, raw), testFailures,
+                Math.max(1.0, nonBlankLines / 1000.0));
+    }
+
+    private static void writeSettings(Path root, String xml) throws IOException {
+        Path dir = root.resolve(QG_DIR);
+        if (Files.isSymbolicLink(dir)) {
+            throw new IOException(QG_DIR + " is a symbolic link");
+        }
+        Files.createDirectories(dir);
+        Path file = root.resolve(MavenCommandBuilder.SETTINGS_RELATIVE_PATH);
+        Files.deleteIfExists(file);
+        Files.writeString(file, xml, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
+    }
+
+    private static String describe(Duration d) {
+        return d.toMinutes() > 0 ? d.toMinutes() + " min" : d.toSeconds() + " s";
+    }
+
+    /** Regular files (never symbolic links, which could point outside the checkout) matching the globs. */
+    private static List<Path> collectReports(Path moduleDir, List<String> globs) {
+        List<Path> out = new ArrayList<>();
+        for (String glob : globs) {
+            Path start = moduleDir.resolve(staticPrefix(glob));
+            if (!Files.isDirectory(start, LinkOption.NOFOLLOW_LINKS)) {
+                continue;
+            }
+            PathMatcher matcher = FileSystems.getDefault().getPathMatcher("glob:" + glob);
+            try (Stream<Path> files = Files.walk(start)) {
+                files.filter(p -> Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS))
+                        .filter(p -> matcher.matches(moduleDir.relativize(p)))
+                        .sorted()
+                        .forEach(p -> {
+                            if (!out.contains(p)) {
+                                out.add(p);
+                            }
+                        });
+            } catch (IOException e) {
+                // an unreadable report directory counts as no reports
+            }
+        }
+        return out;
+    }
+
+    private static String staticPrefix(String glob) {
+        String[] parts = glob.split("/");
+        StringBuilder prefix = new StringBuilder();
+        for (int i = 0; i < parts.length - 1; i++) {
+            if (parts[i].matches(".*[*?\\[{].*")) {
+                break;
+            }
+            prefix.append(parts[i]).append('/');
+        }
+        return prefix.toString();
+    }
+
+    private static long countNonBlankLines(Path sourceRoot) {
+        if (!Files.isDirectory(sourceRoot, LinkOption.NOFOLLOW_LINKS)) {
+            return 0;
+        }
+        try (Stream<Path> files = Files.walk(sourceRoot)) {
+            long total = 0;
+            for (Path f : files.filter(p -> p.toString().endsWith(".java"))
+                    .filter(p -> Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS)).toList()) {
+                try {
+                    total += new String(Files.readAllBytes(f), StandardCharsets.UTF_8).lines()
+                            .filter(l -> !l.isBlank()).count();
+                } catch (IOException e) {
+                    // an unreadable source file adds nothing
+                }
+            }
+            return total;
+        } catch (IOException e) {
+            return 0;
+        }
+    }
+
+    private List<Finding> toFindings(Path root, List<RawFinding> raw) {
+        Map<String, Optional<List<String>>> cache = new HashMap<>();
+        Function<String, List<String>> fileLines = file ->
+                cache.computeIfAbsent(file, f -> Optional.ofNullable(readLines(root, f))).orElse(null);
+        List<String> fingerprints = fingerprinter.fingerprints(raw, fileLines);
+        List<Finding> out = new ArrayList<>(raw.size());
+        for (int i = 0; i < raw.size(); i++) {
+            RawFinding f = raw.get(i);
+            String fingerprint = fingerprints.get(i);
+            List<String> lines = f.file() == null ? null : fileLines.apply(f.file());
+            List<String> snippet = List.of();
+            int start = 0;
+            if (lines != null && f.line() != null && f.line() >= 1 && f.line() <= lines.size()) {
+                start = Math.max(1, f.line() - SNIPPET_CONTEXT);
+                int end = Math.min(lines.size(), f.line() + SNIPPET_CONTEXT);
+                snippet = List.copyOf(lines.subList(start - 1, end));
+            }
+            out.add(new Finding(UUID.nameUUIDFromBytes(fingerprint.getBytes(StandardCharsets.UTF_8)), fingerprint,
+                    f, snippet, start, BaselineStatus.EXISTING, false, false, null, null, false, null));
+        }
+        return out;
+    }
+
+    /** Lines of a repo-relative file inside the checkout; null when absent, too large or outside the checkout. */
+    private static List<String> readLines(Path root, String file) {
+        try {
+            Path p = root.resolve(file).normalize();
+            if (!p.startsWith(root) || !Files.isRegularFile(p)) {
+                return null;
+            }
+            if (!p.toRealPath().startsWith(root.toRealPath()) || Files.size(p) > MAX_SOURCE_BYTES) {
+                return null;
+            }
+            return new String(Files.readAllBytes(p), StandardCharsets.UTF_8).lines().toList();
+        } catch (IOException | InvalidPathException e) {
+            return null;
+        }
+    }
+}

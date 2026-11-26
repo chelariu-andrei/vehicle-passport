@@ -10,6 +10,7 @@ import dev.qualitygate.shared.kernel.Category;
 import dev.qualitygate.shared.kernel.QualityConfig;
 import dev.qualitygate.shared.kernel.RawFinding;
 import dev.qualitygate.shared.kernel.Severity;
+import jakarta.enterprise.context.ApplicationScoped;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -18,6 +19,7 @@ import java.util.Map;
 import org.w3c.dom.Element;
 
 /** Parses SpotBugs' {@code spotbugsXml.xml} (FindSecBugs bugs appear as {@code SECURITY} instances). */
+@ApplicationScoped
 public class SpotbugsAdapter implements AnalyzerPort {
 
     private static final String DOCS = "https://spotbugs.readthedocs.io/en/stable/bugDescriptions.html#";

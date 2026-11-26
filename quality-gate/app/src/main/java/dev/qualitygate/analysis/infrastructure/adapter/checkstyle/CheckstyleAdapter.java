@@ -11,12 +11,14 @@ import dev.qualitygate.shared.kernel.Category;
 import dev.qualitygate.shared.kernel.QualityConfig;
 import dev.qualitygate.shared.kernel.RawFinding;
 import dev.qualitygate.shared.kernel.Severity;
+import jakarta.enterprise.context.ApplicationScoped;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import org.w3c.dom.Element;
 
 /** Parses Checkstyle's {@code checkstyle-result.xml}. */
+@ApplicationScoped
 public class CheckstyleAdapter implements AnalyzerPort {
 
     @Override
