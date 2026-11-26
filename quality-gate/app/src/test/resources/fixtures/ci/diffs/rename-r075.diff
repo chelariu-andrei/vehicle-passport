@@ -1,0 +1,10 @@
+diff --git a/ren/Edit.java b/ren/Edited.java
+similarity index 86%
+rename from ren/Edit.java
+rename to ren/Edited.java
+index d95dcff..92eb2e4 100644
+--- a/ren/Edit.java
++++ b/ren/Edited.java
+@@ -4 +4 @@ edit content 3
+-edit content 4
++edited line four

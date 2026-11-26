@@ -20,7 +20,7 @@ import java.util.List;
 class ArchitectureTest {
 
     private static final String BASE = "dev.qualitygate";
-    private static final List<String> FEATURES = List.of("config", "finding", "analysis", "github", "report");
+    private static final List<String> FEATURES = List.of("config", "finding", "analysis", "github", "report", "ci");
     private static final String KERNEL = BASE + ".shared.kernel";
     private static final String SHARED_ERROR = BASE + ".shared.error";
     private static final String TRANSACTIONAL = "jakarta.transaction.Transactional";
