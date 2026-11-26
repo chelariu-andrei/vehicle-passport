@@ -11,12 +11,14 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Properties;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
@@ -110,6 +112,7 @@ class CiImageIT {
         Path dir = fresh("nogit-" + java);
         Path head = copy(FIXTURE.resolve("head"), dir.resolve("head"));
         Path out = Files.createDirectories(dir.resolve("out"));
+        openUp(dir);
         // A poisoned `git` first on PATH (inherited by Maven too) records any call and fails.
         String script = "mkdir -p /tmp/nogit && printf '#!/bin/sh\\ntouch /out/git-called\\nexit 1\\n' > /tmp/nogit/git"
                 + " && chmod +x /tmp/nogit/git && export PATH=/tmp/nogit:$PATH"
@@ -128,6 +131,7 @@ class CiImageIT {
         Path head = copy(FIXTURE.resolve("head"), dir.resolve("head"));
         Path out = Files.createDirectories(dir.resolve("out"));
         Path m2 = Files.createDirectories(dir.resolve("m2"));
+        openUp(dir);
 
         // No passwd entry and HOME=/ (not writable): the wrapper falls back to a private HOME and Maven repository.
         Result bare = docker("run", "--rm", "--network", "none", "--user", ARBITRARY_USER, mount(head, "/work/head"),
@@ -152,10 +156,31 @@ class CiImageIT {
 
     @ParameterizedTest(name = "java {0}")
     @MethodSource("javaVersions")
+    void wrapperUsesFreshPrivateHome_andRejectsWhitespaceRepo(int java) {
+        // A pre-planted symlink at the old predictable fallback path must not be followed: the wrapper makes a new
+        // mktemp -d HOME (owned by the uid, mode 0700). CiArgs then rejects the missing --head (exit 2).
+        String script = "mkdir /tmp/victim && ln -s /tmp/victim /tmp/qg-home-1001 && ln -s /tmp/victim /tmp/qg-home-;"
+                + " quality-gate --mode push --out /tmp/o >/dev/null 2>&1; echo rc=$?;"
+                + " echo victim=$(ls -A /tmp/victim | wc -l);"
+                + " for d in /tmp/qg-home-?*; do [ -L \"$d\" ] || stat -c 'home=%U:%a' \"$d\"; done";
+        Result planted = docker("run", "--rm", "--user", ARBITRARY_USER, "--entrypoint", "sh", image(java), "-c",
+                script);
+        assertThat(planted.stdout()).as(planted.output())
+                .contains("rc=2", "victim=0").containsPattern("home=(1001|UNKNOWN):700");
+
+        Result spaced = docker("run", "--rm", "--user", ARBITRARY_USER, "-e", "QG_M2_REPO=/tmp/a b", image(java),
+                "--mode", "push", "--head", "/work/head", "--out", "/tmp/out");
+        assertThat(spaced.exit()).isEqualTo(2);
+        assertThat(spaced.stderr()).contains("must not contain whitespace");
+    }
+
+    @ParameterizedTest(name = "java {0}")
+    @MethodSource("javaVersions")
     void startsWithoutDatabaseOrHttp(int java) throws IOException {
         Path dir = fresh("nodb-" + java);
         Path head = copy(FIXTURE.resolve("head"), dir.resolve("head"));
         Path out = Files.createDirectories(dir.resolve("out"));
+        openUp(dir);
         // While the CLI runs, tries every 0.1 s to connect to the configured HTTP port (127.0.0.1:8787, from
         // application.properties) and records each success; afterwards lists every file created during the run that
         // is a database file or the default data directory. (/proc/net/tcp is not reliable under Docker Desktop.)
@@ -195,6 +220,7 @@ class CiImageIT {
         Path head = copy(FIXTURE.resolve("head"), dir.resolve("head"));
         Path out = Files.createDirectories(dir.resolve("out"));
         Path diff = Files.copy(FIXTURE.resolve("pr.diff"), dir.resolve("pr.diff"));
+        openUp(dir);
 
         Result r = docker("run", "--rm", "--network", "none", "--user", ARBITRARY_USER,
                 mount(base, "/work/base"), mount(head, "/work/head"), mount(diff, "/work/pr.diff"), mount(out, "/out"),
@@ -229,14 +255,30 @@ class CiImageIT {
         return "--mount=type=bind,source=" + source + ",target=" + target;
     }
 
+    /**
+     * A new directory per call: on a Linux host, files the container wrote as another uid in an earlier run may not
+     * be deletable by the host user, so earlier directories are never reused.
+     */
     private static Path fresh(String name) throws IOException {
-        Path dir = WORK.resolve(name);
-        if (Files.exists(dir)) {
-            try (Stream<Path> s = Files.walk(dir)) {
-                s.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
+        return Files.createDirectories(WORK.resolve(name + "-" + System.nanoTime()));
+    }
+
+    /**
+     * Makes everything under {@code dir} readable and writable for every uid, because the container runs as uid
+     * 1001 (or the image's 10001) while the host user owns the mount sources. No-op without POSIX permissions
+     * (Windows, where Docker Desktop bind mounts are writable for any container uid).
+     */
+    private static void openUp(Path dir) throws IOException {
+        if (!dir.getFileSystem().supportedFileAttributeViews().contains("posix")) {
+            return;
+        }
+        Set<PosixFilePermission> rwx = PosixFilePermissions.fromString("rwxrwxrwx");
+        Set<PosixFilePermission> rw = PosixFilePermissions.fromString("rw-rw-rw-");
+        try (Stream<Path> s = Files.walk(dir)) {
+            for (Path p : s.toList()) {
+                Files.setPosixFilePermissions(p, Files.isDirectory(p) ? rwx : rw);
             }
         }
-        return Files.createDirectories(dir);
     }
 
     private static Path copy(Path from, Path to) throws IOException {

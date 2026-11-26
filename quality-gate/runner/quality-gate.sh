@@ -10,8 +10,10 @@
 #
 # Environment:
 #   QG_HOME       writable HOME for the CLI and Maven. Default: $HOME when it is a writable directory, else
-#                 ${TMPDIR:-/tmp}/qg-home-<uid> (an arbitrary --user uid has no passwd entry and HOME=/).
+#                 a fresh mktemp -d directory ${TMPDIR:-/tmp}/qg-home-XXXXXXXX per run (an arbitrary --user uid has
+#                 no passwd entry and HOME=/).
 #   QG_M2_REPO    writable local Maven repository, e.g. a mounted cache directory. Default: $HOME/.m2/repository.
+#                 No whitespace (it travels in MAVEN_ARGS).
 #                 The read-only seed /opt/qg-m2 is chained behind it (-Dmaven.repo.local.tail, see MavenCommandBuilder).
 #   QG_JAVA_OPTS  extra JVM options for the CLI (word-split), e.g. -Xmx1g.
 set -eu
@@ -28,22 +30,32 @@ if [ "${1-}" = --version ]; then
     exit 0
 fi
 
+fail() {
+    echo "quality-gate: $*" >&2
+    exit 2
+}
+
 if [ -n "${QG_HOME-}" ]; then
     HOME=$QG_HOME
+    mkdir -p "$HOME" || fail "cannot create QG_HOME $HOME"
 elif [ -z "${HOME-}" ] || [ ! -d "$HOME" ] || [ ! -w "$HOME" ]; then
-    HOME="${TMPDIR:-/tmp}/qg-home-$(id -u)"
+    # A fresh private directory per run (mktemp -d: unpredictable name, mode 0700), never a pre-planted path.
+    HOME=$(mktemp -d "${TMPDIR:-/tmp}/qg-home-XXXXXXXX") || fail "cannot create a private HOME under ${TMPDIR:-/tmp}"
 fi
-mkdir -p -m 700 "$HOME"
 export HOME
 
 repo=${QG_M2_REPO:-$HOME/.m2/repository}
-mkdir -p "$repo"
+case $repo in
+    *[[:space:]]*) fail "Maven repository path must not contain whitespace: '$repo'; set QG_M2_REPO or QG_HOME" ;;
+esac
+mkdir -p "$repo" || fail "cannot create Maven repository $repo"
 if [ ! -w "$repo" ]; then
-    echo "quality-gate: Maven repository $repo is not writable for uid $(id -u); set QG_M2_REPO" >&2
-    exit 2
+    fail "Maven repository $repo is not writable for uid $(id -u); set QG_M2_REPO"
 fi
 # MAVEN_* passes the CLI's environment whitelist, so the child mvn sees it (Maven 3.9 reads MAVEN_ARGS).
 export MAVEN_ARGS="-Dmaven.repo.local=$repo${MAVEN_ARGS:+ $MAVEN_ARGS}"
 
-# shellcheck disable=SC2086 # QG_JAVA_OPTS is a list of options
+# QG_JAVA_OPTS is a list of options: word-split on purpose, but never glob-expanded.
+set -f
+# shellcheck disable=SC2086
 exec /opt/qg-jre/bin/java -Dquarkus.profile=ci ${QG_JAVA_OPTS-} -jar /opt/qg-cli/quarkus-run.jar "$@"
