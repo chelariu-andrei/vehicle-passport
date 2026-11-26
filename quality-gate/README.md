@@ -70,7 +70,7 @@ report, never as 100.
 | `BUG` | yes | PMD, SpotBugs | slice 1 |
 | `SECURITY` | yes | SpotBugs + FindSecBugs, PMD | slice 1 |
 | `ARCHITECTURE` | yes | ArchUnit (the repo's own `ArchitectureTest`) | slice 1 |
-| `FORMATTING` | no | planned: google-java-format check | slice 2 |
+| `FORMATTING` | yes, opt-in | google-java-format (`quality.formatting`), see "Format locally" | slice 2 |
 | `TESTING` | no | planned: JaCoCo (untested methods), PIT (surviving mutants) | slice 2 |
 | `DEPENDENCY` | no | planned: known CVEs of the resolved dependency tree | slice 2 |
 | `CONTRACT` | no | planned: breaking changes in `contracts/openapi.yaml` | slice 2 |
@@ -83,6 +83,28 @@ Things that are easy to assume and are **not** true:
 - **No coverage and no mutation testing yet.** `TESTING` stays `not measured` until the slice 2 analyzers are enabled.
 - **No SonarQube.** There is no Sonar integration. A Sonar import is a deferred item of slice 2, see
   `docs/superpowers/plans/2026-11-26-quality-gate-slice2.md`.
+
+### Format locally
+
+The `FORMATTING` analyzer (opt-in, `quality.formatting.enabled: true` in `.quality.yml`) reports every Java file a PR
+leaves unformatted. Check and fix on your machine with the same google-java-format the gate runs, before you push:
+
+```bash
+quality-gate/format.sh check            # list unformatted files, exit 1 when there are any
+quality-gate/format.sh apply            # rewrite them in place
+quality-gate/format.sh check server/src/main/java/com/acme   # only these files or directories
+```
+
+Works in Git Bash on Windows, Linux and macOS; needs `bash`, `curl` and a Java 17+ on `PATH` (or `JAVA_HOME`). The
+formatter version is `gjf` in `app/src/main/resources/toolset.properties` and its sha256 is in `runner/tools.sha256`,
+the two files the runner image is built from, so the local result and the gate's result cannot drift. The jar is
+downloaded once to `~/.cache/quality-gate` (override with `QG_CACHE_DIR`) and verified before it runs. Without paths it
+covers `src/**/*.java` of the modules in `quality.java.modules` (default `server`) and honours
+`quality.formatting.style` (`google` or `aosp`, default `aosp`: 4-space indent, 100 columns).
+
+Only files a PR **adds or newly breaks** count (one `NotFormatted` finding per file, severity `MINOR`, so it fails the
+gate only with `gate.fail_on: MINOR`);
+files that were already unformatted are baseline. Tests of the script: `bash quality-gate/ci/test/format-test.sh`.
 
 ### Threat model / known limitations
 

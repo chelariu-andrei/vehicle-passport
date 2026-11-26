@@ -246,5 +246,8 @@ if [ -f "$wf" ]; then
     assert_eq "set +e precedes docker run" 1 "$([ -n "$gate_set_e" ] && [ -n "$gate_docker" ] && [ "$gate_set_e" -lt "$gate_docker" ] && echo 1 || echo 0)"
 fi
 
+# --- format.sh (local formatting action) -------------------------------------------------------------------------
+if bash "$here/format-test.sh" > "$tmp/format-test.out" 2>&1; then ok; else bad "format-test.sh: $(tail -n 5 "$tmp/format-test.out")"; fi
+
 echo "ci-scripts-test: $((checks - fails))/$checks checks passed"
 [ "$fails" -eq 0 ]
