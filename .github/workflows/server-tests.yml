@@ -5,6 +5,8 @@ name: server-tests
 #   integration-tests  failsafe *IT tests (Quarkus, Dev Services Postgres, Testcontainers), except the Cucumber suite
 #   behaviour          Cucumber scenarios (BehaviourIT) + a check that every API feature has scenarios
 #   mutation           PIT on the unit tests, only for the classes the PR changes (all classes on a schedule or by hand)
+# Each job leaves its report in three places: the job summary of the run, a Check run of its own in the pull
+# request's "Checks" tab ("Report: <name>", with annotations on failing tests or surviving mutants) and an artifact.
 # Not a required check yet; add the job names as required once they have been green for a while.
 
 on:
@@ -24,6 +26,8 @@ on:
 
 permissions:
   contents: read
+  # Only the "Publish the report" steps use the token (GH_TOKEN) to create Check runs.
+  checks: write
 
 concurrency:
   group: server-tests-${{ github.event.pull_request.number || github.ref }}
@@ -50,21 +54,22 @@ jobs:
           cache-dependency-path: server/pom.xml
       - name: Unit and architecture tests
         run: mvn test
-      - name: Summary
+      - name: Build the report
         if: always()
         run: |
-          {
-            echo "### Unit and architecture tests"
-            python3 - <<'PY'
-          import glob, xml.etree.ElementTree as ET
-          t = f = e = s = 0
-          for p in glob.glob("server/target/surefire-reports/TEST-*.xml"):
-              r = ET.parse(p).getroot()
-              t += int(r.get("tests", 0)); f += int(r.get("failures", 0))
-              e += int(r.get("errors", 0)); s += int(r.get("skipped", 0))
-          print(f"{t} tests, {f} failures, {e} errors, {s} skipped")
-          PY
-          } >> "$GITHUB_STEP_SUMMARY"
+          python3 server/ci/junit-summary.py server/target/surefire-reports "Unit and architecture tests" \
+            "$RUNNER_TEMP/annotations.json" > "$RUNNER_TEMP/report.md"
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish the report as a Check run
+        if: >-
+          always() && (github.event_name != 'pull_request' ||
+          github.event.pull_request.head.repo.full_name == github.repository)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          bash server/ci/post-check.sh "Report: unit tests" "${{ job.status }}" "Unit and architecture tests" \
+            "$RUNNER_TEMP/report.md" "$RUNNER_TEMP/annotations.json"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:
@@ -90,21 +95,22 @@ jobs:
       - name: Integration tests (failsafe, Docker available for Dev Services)
         # BehaviourIT has its own job, with its own report.
         run: mvn test-compile failsafe:integration-test failsafe:verify "-Dit.test=!BehaviourIT"
-      - name: Summary
+      - name: Build the report
         if: always()
         run: |
-          {
-            echo "### Integration tests"
-            python3 - <<'PY'
-          import glob, xml.etree.ElementTree as ET
-          t = f = e = s = 0
-          for p in glob.glob("server/target/failsafe-reports/TEST-*.xml"):
-              r = ET.parse(p).getroot()
-              t += int(r.get("tests", 0)); f += int(r.get("failures", 0))
-              e += int(r.get("errors", 0)); s += int(r.get("skipped", 0))
-          print(f"{t} tests, {f} failures, {e} errors, {s} skipped")
-          PY
-          } >> "$GITHUB_STEP_SUMMARY"
+          python3 server/ci/junit-summary.py server/target/failsafe-reports "Integration tests" \
+            "$RUNNER_TEMP/annotations.json" > "$RUNNER_TEMP/report.md"
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish the report as a Check run
+        if: >-
+          always() && (github.event_name != 'pull_request' ||
+          github.event.pull_request.head.repo.full_name == github.repository)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          bash server/ci/post-check.sh "Report: integration tests" "${{ job.status }}" "Integration tests" \
+            "$RUNNER_TEMP/report.md" "$RUNNER_TEMP/annotations.json"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:
@@ -122,12 +128,16 @@ jobs:
         with:
           persist-credentials: false
       - name: Every API feature has behaviour scenarios
+        shell: bash
         run: |
+          rc=0
           {
             echo "### Behaviour coverage per feature"
+            echo
             bash server/ci/check-behaviour-coverage.sh server
-          } | tee -a "$GITHUB_STEP_SUMMARY"
-        shell: bash
+          } > "$RUNNER_TEMP/coverage.md" || rc=$?
+          cat "$RUNNER_TEMP/coverage.md" >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -139,29 +149,25 @@ jobs:
           mvn test-compile failsafe:integration-test failsafe:verify \
             "-Dit.test=BehaviourIT" \
             "-Dcucumber.plugin=json:target/cucumber/cucumber.json,html:target/cucumber/cucumber.html,junit:target/cucumber/cucumber.xml"
-      - name: Summary
+      - name: Build the report
         if: always()
         run: |
           {
-            echo "### Behaviour scenarios"
-            python3 - <<'PY'
-          import json, os
-          p = "server/target/cucumber/cucumber.json"
-          if not os.path.exists(p):
-              print("No Cucumber report was produced.")
-          else:
-              passed = failed = other = 0
-              for feature in json.load(open(p)):
-                  for el in feature.get("elements", []):
-                      if el.get("type") == "background":
-                          continue
-                      st = [s.get("result", {}).get("status") for s in el.get("steps", [])]
-                      if any(x == "failed" for x in st): failed += 1
-                      elif st and all(x == "passed" for x in st): passed += 1
-                      else: other += 1
-              print(f"{passed} scenarios passed, {failed} failed, {other} skipped or undefined")
-          PY
-          } >> "$GITHUB_STEP_SUMMARY"
+            python3 server/ci/cucumber-summary.py server/target/cucumber/cucumber.json "$RUNNER_TEMP/annotations.json"
+            echo
+            cat "$RUNNER_TEMP/coverage.md" 2>/dev/null || true
+          } > "$RUNNER_TEMP/report.md"
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish the report as a Check run
+        if: >-
+          always() && (github.event_name != 'pull_request' ||
+          github.event.pull_request.head.repo.full_name == github.repository)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          bash server/ci/post-check.sh "Report: behaviour" "${{ job.status }}" "Behaviour scenarios (Cucumber)" \
+            "$RUNNER_TEMP/report.md" "$RUNNER_TEMP/annotations.json"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:
@@ -202,11 +208,14 @@ jobs:
             if [ -z "$classes" ] && git diff --name-only "$BASE_SHA"...HEAD | grep -qx '.github/workflows/server-tests.yml'; then
               # The pipeline itself changed: prove it with a small, fast sample.
               classes='com.vehiclepassport.server.fuel.domain.*'
-              echo "smoke=true" >> "$GITHUB_OUTPUT"
             fi
             if [ -z "$classes" ]; then
-              echo "### Mutation testing" >> "$GITHUB_STEP_SUMMARY"
-              echo "No backend class changed in this pull request, nothing to mutate." >> "$GITHUB_STEP_SUMMARY"
+              {
+                echo "### Mutation testing"
+                echo
+                echo "No backend class changed in this pull request, nothing to mutate."
+              } > "$RUNNER_TEMP/report.md"
+              cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
               echo "run=false" >> "$GITHUB_OUTPUT"
               exit 0
             fi
@@ -224,21 +233,35 @@ jobs:
             extra+=("-DtargetClasses=$CLASSES")
           fi
           mvn -Pmutation test-compile org.pitest:pitest-maven:1.30.2:mutationCoverage "${extra[@]}"
-      - name: Summary and threshold
+      - name: Build the report and apply the threshold
         if: steps.scope.outputs.run == 'true'
         env:
           # Repository variable PIT_MUTATION_THRESHOLD (percent). 0 = report only.
           THRESHOLD: ${{ vars.PIT_MUTATION_THRESHOLD || '0' }}
           CLASSES: ${{ steps.scope.outputs.classes }}
+        shell: bash
         run: |
+          rc=0
           {
             echo "### Mutation testing (unit tests)"
-            echo "Scope: \`${CLASSES:-all classes}\`"
             echo
-            bash server/ci/pit-summary.sh server/target/pit-reports/mutations.xml "$THRESHOLD"
-          } | tee -a "$GITHUB_STEP_SUMMARY"
-          exit "${PIPESTATUS[1]}"
-        shell: bash
+            echo "Scope: \`${CLASSES:-all classes}\`. A surviving mutant is a code change that no unit test notices."
+            echo
+            bash server/ci/pit-summary.sh server/target/pit-reports/mutations.xml "$THRESHOLD" "$RUNNER_TEMP/annotations.json"
+          } > "$RUNNER_TEMP/report.md" || rc=$?
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
+      - name: Publish the report as a Check run
+        if: >-
+          always() && (github.event_name != 'pull_request' ||
+          github.event.pull_request.head.repo.full_name == github.repository)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          CONCLUSION: ${{ steps.scope.outputs.run == 'true' && job.status || 'neutral' }}
+        run: |
+          bash server/ci/post-check.sh "Report: mutation" "$CONCLUSION" "Mutation testing (PIT)" \
+            "$RUNNER_TEMP/report.md" "$RUNNER_TEMP/annotations.json"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always() && steps.scope.outputs.run == 'true'
         with:
