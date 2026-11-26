@@ -2,27 +2,43 @@
 
 ## Run in CI
 
-The workflow `.github/workflows/quality-gate.yml` (workflow `quality-gate`, job `gate`) runs the gate on every
-pull request, builds the analyzer image from the base commit, and fails the job on new gating findings.
+The workflow `.github/workflows/quality-gate.yml` (workflow `quality-gate`, job id `gate`, job name `quality-gate`) runs
+the gate on every pull request, builds the analyzer image from the base commit, and fails the job on new gating
+findings.
 
 ### Required check
 
-Configure branch protection with the exact check name **`quality-gate / gate`**.
+The required status check context is the **job name**, **`quality-gate`** (GitHub's checks list may display it as
+`quality-gate / quality-gate`; `quality-gate / gate` is not a context and would stay pending forever). In branch
+protection or a ruleset:
+- select the context `quality-gate` and pin its source to the **GitHub Actions** app, so no other app or commit status
+  can satisfy it;
+- enable **Require branches to be up to date before merging**, so every PR is gated against the current base;
+- keep the job name unique among all workflow jobs of the repository.
+
 The job always reports (no `paths-ignore`): PRs without relevant changes pass with a "no Java changes" notice.
 
-Bootstrap sequence (the PR that first adds the workflow has no base copy of the analyzer):
-1. Merge the bootstrap PR once as an admin. Its run builds the analyzer from the PR head and the summary shows
-   `bootstrap: analyzer built from PR head`; review it by hand.
-2. Then add `quality-gate / gate` as a required status check. Every later PR uses the base copy.
+Bootstrap sequence (the PR that first adds `quality-gate/` and the workflow has no base copy of the analyzer):
+1. Merge the bootstrap PR normally. Its run analyzes **nothing**: it passes ungated with the notice
+   "bootstrap, no quality-gate/ in the base commit; nothing analyzed, check passes. Review this PR by hand." No admin
+   merge is needed, because the check is not required yet. Review the PR by hand.
+2. Then add `quality-gate` as a required status check. Every later PR uses the base copy.
+
+Bootstrap applies only while the base branch tip has no gate: once it has one, a PR whose merge-base predates the gate
+fails with "rebase onto (or merge) the base branch" instead of passing ungated. The CLI flag `--bootstrap` and the
+report note `bootstrap: analyzer built from PR head` exist but are currently unused by the workflow.
 
 ### Behaviour
 
 - **Config changes apply after merge.** Config (`.quality.yml`, presets) and the analyzer come from the merge-base, so a PR
   that fixes a broken base `.quality.yml` stays red until it is merged.
 - **merge_group:** a no-op success, so merge queues do not hang on the required check.
-- **Fork PRs:** exit code 4 (skipped): the job is green, no token is used, no Check run is posted, only `::warning`
-  annotations and the step summary.
-- **Local GitHub App check** (`Quality Gate`) stays and is advisory; only `quality-gate / gate` is required.
+- **Fork PRs:** exit code 4 (skipped): nothing is analyzed, the job is green with a `::notice`, no token is used and
+  no Check run is posted.
+- **An enabled analyzer that leaves no report** (skipped by the build, crashed, out of memory) fails the analysis:
+  ERROR on the head, NO_BASELINE on the base. Exempt only when the module has nothing for it: no test sources
+  (ArchUnit/surefire), no Java sources (Checkstyle, PMD), no Java sources and no class files (SpotBugs).
+- **Local GitHub App check** (`Quality Gate`) stays and is advisory; only `quality-gate` is required.
 - **Push to master:** analyzes head only, informational, never gates.
 
 ### Exit codes
@@ -32,40 +48,62 @@ Bootstrap sequence (the PR that first adds the workflow has no base copy of the 
 | 0 | PASSED (or push mode) | success |
 | 1 | FAILED: new gating findings | failure |
 | 2 | ERROR: build, config or tool error | failure |
-| 3 | NO_BASELINE: base cannot be analyzed (stateless, no ancestor search) | success with notice |
-| 4 | SKIPPED_FORK: fork PR | success with warning |
+| 3 | NO_BASELINE: base cannot be analyzed (stateless, no ancestor search) | success with notice (ungated) |
+| 4 | SKIPPED_FORK: fork PR | success with notice (unanalyzed) |
 
 ### Reading results
 
 - The job **step summary**: gate result, counts, category table, scores.
-- The **`Quality Gate (CI)` Check run**: annotations on NEW findings only (capped; the summary notes when capped).
+- The **`Quality Gate (CI)` Check run**: annotations on NEW findings only (capped; the summary notes when capped). Its
+  name, commit and conclusion are set by the workflow, not by the container (see below).
 - Artifact **`quality-gate-report`** (14 days): `report.json`, `report.sarif`, `summary.md`, logs. Findings are never
   dropped from artifacts. The SARIF file can be loaded into any SARIF viewer.
 
 ### Threat model / known limitations
 
-What a PR **cannot** do:
-- Weaken the base top-level rule/config file: the effective config is taken from the merge-base.
-- Alter the gate image or helper scripts: the image is built from the base commit; helper scripts are copied out of the
-  base tree to a temp dir before any PR code runs, and the trees are exported (tar) into the container.
-- Reach the token: the analysis container gets no secrets and no `GITHUB_TOKEN`; only the final publish step holds
-  `checks: write`, outside the container. `pull_request_target` is never used.
+**A deliberately malicious pull request CAN make the gate pass.** The PR's own Maven build (tests, plugins, build
+code) runs inside the analysis container with the same uid as the gate CLI, before and alongside the analyzers. The
+gate is a guard against accidental regressions, not against a hostile author; review is still required.
 
-Residual limits (not fixed in this slice; CI is advisory-trust like any lint check):
-1. Only the top-level rule file is staged from base. Checkstyle suppression files and PMD sub-rulesets referenced
-   relatively resolve against the head.
-2. Explicit plugin `<configuration>` in the head `pom.xml` (configLocation, skip, suppressionsLocation, rulesets) can
-   override `-D` properties.
-3. PR test code runs before the analyzers in the same `mvn verify` and can rewrite `.qg/effective` or reports.
-4. The `check/*.json` content produced in the container is trusted for the Check run (bounded by `checks: write`).
-5. Git submodules are not exported into the analyzed tree.
-6. A merge-base that predates the gate passes as bootstrap (ungated).
-7. For `pull_request`, the workflow file itself comes from the PR head, so a PR can edit its own workflow.
+What IS protected:
+- **The token.** The analysis container gets no secrets, no `GITHUB_TOKEN` and no Docker socket; only the publish step
+  holds `checks: write`, outside the container. `pull_request_target` is never used.
+- **The host.** The container sees only throw-away tar exports of the trees (no `.git`), the output dir and the Maven
+  cache; after it runs, the host copies only regular files out of the output dir and runs no script or git from any
+  directory the container wrote to. The Check run request bodies are rebuilt on the host from validated fields: the
+  check name, commit, status and conclusion (from the exit code) cannot be forged, only the title, summary and
+  annotation texts come from the container.
+- **The base tooling and scripts.** The image, presets, helper scripts and effective config are taken from the base
+  commit; scripts are copied out before any PR code runs.
+- **Analyzer switches.** `-Dcheckstyle.skip=false`, `-Dpmd.skip=false`, `-Dspotbugs.skip=false` and the surefire skip
+  properties are passed as user properties (beating pom `<properties>`), `<skip>` in plugin configuration is forced
+  off through the image's Maven extension, and the repo's `.mvn/` (`maven.config`, `jvm.config`, `extensions.xml`) is
+  ignored (`MAVEN_BASEDIR` points at an empty directory). A missing report fails closed (see Behaviour).
 
-Mitigation direction (follow-up): run analyzers in a separate, hardened Maven invocation after the build with config
-forced via generated settings/extension; keep CODEOWNERS (see `.github/CODEOWNERS`) on `.github/workflows/`,
-`.quality.yml`, `quality-gate/presets/`, `quality-gate/runner/`, `quality-gate/ci/`; and use branch protection that requires
+Residual paths (open):
+1. Same-uid tampering: PR code can rewrite reports, `.qg/effective` or `/out` files before the CLI reads them, or kill
+   or manipulate the CLI process (JVM attach is disabled with `-XX:+DisableAttachMechanism`, but ptrace-free tricks
+   remain, e.g. outliving Maven's process tree kill).
+2. Writes to `/proc/1/fd/1` (the container's stdout, i.e. the job log): PR code can print workflow commands
+   (`::error`, `::notice`, annotations, `::add-mask`) into the log. The gate decision does not read the log.
+3. `/work/base` is mounted read-write in the same container, so the head's Maven run can modify it. Today every base
+   read (analysis, snippets, rename-aware fingerprints) happens before the head is analyzed; any future base read
+   after that point would be PR-controlled.
+4. Explicit plugin `<configuration>` in the head `pom.xml` (configLocation, suppressions, includes/excludes, onlyAnalyze,
+   PMD sub-rulesets) can narrow what the analyzers look at; only the top-level rule files are staged from base.
+5. Forks pass unanalyzed (exit 4) and a base that cannot be analyzed passes ungated (exit 3, NO_BASELINE).
+6. Git submodules are not exported into the analyzed tree.
+7. For `pull_request`, the workflow file itself comes from the PR head, so a PR can edit its own workflow; CODEOWNERS
+   review of `.github/workflows/` is the control.
+
+Mitigation direction (follow-up): run analyzers in a separate, hardened container after the build, with the build
+output mounted read-only; keep CODEOWNERS (see `.github/CODEOWNERS`) on `.github/workflows/`, `.quality.yml`,
+`quality-gate/presets/`, `quality-gate/runner/`, `quality-gate/ci/`; and use branch protection that requires
 code-owner review of workflow and config changes.
+
+**CODEOWNERS with a single owner:** with "Require review from Code Owners" enabled, nobody can approve their own PR, so
+a single code owner is blocked on every PR they author that touches those paths. Add a second owner, or allow the
+owner to bypass the rule (ruleset bypass list / admin override) and use it deliberately.
 
 ### Unverified until the first real GitHub run
 
@@ -73,5 +111,6 @@ code-owner review of workflow and config changes.
 - buildx `gha` cache with `load: true`.
 - Docker bind mounts and the tar-exported trees on the hosted runner.
 - The Java 21 image path (only Java 25 was verified locally by `CiImageIT`).
+- Check run publishing with the host-rebuilt bodies (verified only by `DRY_RUN` script tests).
 
 Manual acceptance steps: `quality-gate/ci/ACCEPTANCE.md`.
