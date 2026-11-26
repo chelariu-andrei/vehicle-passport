@@ -104,6 +104,35 @@ class MavenCommandBuilderTest {
     }
 
     @Test
+    void enabledTools_cannotBeSkippedByPomProperties() {
+        // user properties beat <properties> of the PR's pom (e.g. <checkstyle.skip>true</checkstyle.skip>)
+        List<String> argv = builder.build(allEnabled(), "server", TOOLSET, WORK);
+
+        assertThat(argv).contains("-Dcheckstyle.skip=false", "-Dpmd.skip=false", "-Dspotbugs.skip=false",
+                "-DskipTests=false", "-Dmaven.test.skip=false", "-Dmaven.test.skip.exec=false");
+        assertThat(argv.indexOf("-Dcheckstyle.skip=false")).isLessThan(argv.indexOf("verify"));
+    }
+
+    @Test
+    void enabledTools_skipForcedOffInPluginConfiguration() {
+        // explicit <configuration><skip>true</skip> in the pom is beaten only by the model override (qg-maven-ext)
+        String settings = builder.settingsXml(allEnabled(), TOOLSET, WORK);
+
+        assertThat(settings).contains("<qg.plugin.checkstyle.config.skip>false<")
+                .contains("<qg.plugin.pmd.config.skip>false<")
+                .contains("<qg.plugin.spotbugs.config.skip>false<");
+    }
+
+    @Test
+    void disabledTools_noSkipOverrides() {
+        QualityConfig cfg = config(new ToolConfig(false, "preset:default"), new ToolConfig(false, "preset:default"),
+                new SpotbugsConfig(false, true, "medium"));
+
+        assertThat(builder.build(cfg, "server", TOOLSET, WORK)).doesNotContain("-Dcheckstyle.skip=false",
+                "-Dpmd.skip=false", "-Dspotbugs.skip=false");
+    }
+
+    @Test
     void rootModule_usesRootPom() {
         List<String> argv = builder.build(allEnabled(), ".", TOOLSET, WORK);
 

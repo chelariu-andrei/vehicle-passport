@@ -6,6 +6,7 @@ import dev.qualitygate.analysis.application.port.out.FingerprintPort;
 import dev.qualitygate.analysis.application.port.out.MavenRunnerPort;
 import dev.qualitygate.analysis.infrastructure.adapter.archunit.ArchUnitAdapter;
 import dev.qualitygate.analysis.infrastructure.adapter.checkstyle.CheckstyleAdapter;
+import dev.qualitygate.analysis.infrastructure.adapter.spotbugs.SpotbugsAdapter;
 import dev.qualitygate.finding.domain.service.Fingerprinter;
 import dev.qualitygate.shared.kernel.BaselineStatus;
 import dev.qualitygate.shared.kernel.CheckoutAnalysis;
@@ -26,6 +27,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Assumptions;
@@ -325,6 +327,97 @@ class CheckoutAnalysisServiceTest {
     }
 
     @Test
+    void enabledAnalyzerWithoutReport_failed_notSilentlyPassed() throws IOException {
+        // e.g. the PR's pom skips Checkstyle, or the plugin crashed: no analysis must never look like a clean one
+        Path head = checkout("a", "head");
+        FakeRunner runner = FakeRunner.ok();
+        runner.omit = Set.of("checkstyle");
+
+        CheckoutAnalysis result = service(runner).analyze(head, cfg(true));
+
+        assertThat(result.buildSucceeded()).isFalse();
+        assertThat(result.error()).contains("checkstyle").contains("no report").contains("server");
+        assertThat(result.findings()).isEmpty();
+        assertThat(result.logTail()).isEqualTo("BUILD SUCCESS");
+    }
+
+    @Test
+    void archunitWithoutSurefireReports_butTestSourcesPresent_failed() throws IOException {
+        Path head = checkout("a", "head"); // has server/src/test/java
+        FakeRunner runner = FakeRunner.ok();
+        runner.omit = Set.of("surefire");
+
+        CheckoutAnalysis result = service(runner).analyze(head, cfg(true));
+
+        assertThat(result.buildSucceeded()).isFalse();
+        assertThat(result.error()).contains("archunit").contains("no report");
+    }
+
+    @Test
+    void archunitWithoutSurefireReports_moduleHasNoTestSources_exempt() throws IOException {
+        Path head = checkout("a", "head");
+        deleteTree(head.resolve("server/src/test"));
+        FakeRunner runner = FakeRunner.ok();
+        runner.omit = Set.of("surefire");
+
+        CheckoutAnalysis result = service(runner).analyze(head, cfg(true));
+
+        assertThat(result.buildSucceeded()).isTrue();
+        assertThat(result.findings()).hasSize(27).noneMatch(f -> f.raw().tool().equals("archunit"));
+    }
+
+    @Test
+    void spotbugsWithoutReport_moduleHasSources_failed() throws IOException {
+        Path head = checkout("a", "head");
+        FakeRunner runner = FakeRunner.ok(); // writes no spotbugsXml.xml
+
+        CheckoutAnalysis result = serviceWithSpotbugs(runner).analyze(head, spotbugsCfg("server"));
+
+        assertThat(result.buildSucceeded()).isFalse();
+        assertThat(result.error()).contains("spotbugs").contains("no report");
+    }
+
+    @Test
+    void spotbugsWithoutReport_compiledClassesPresent_failed() throws IOException {
+        Path head = checkout("a", "head");
+        Files.createDirectories(head.resolve("other/target/classes/x"));
+        Files.write(head.resolve("other/target/classes/x/A.class"), new byte[] {(byte) 0xCA, (byte) 0xFE});
+        FakeRunner runner = FakeRunner.ok();
+        runner.omit = Set.of("checkstyle", "surefire");
+
+        // no Java sources in "other" (Checkstyle and surefire are exempt there), but classes SpotBugs should have read
+        CheckoutAnalysis result = serviceWithSpotbugs(runner).analyze(head, spotbugsCfg("other"));
+
+        assertThat(result.buildSucceeded()).isFalse();
+        assertThat(result.error()).contains("spotbugs").contains("no report").contains("other");
+    }
+
+    @Test
+    void moduleWithoutJavaSourcesOrClasses_noReportsNeeded() throws IOException {
+        Path head = checkout("a", "head");
+        Files.createDirectories(head.resolve("other/src/main/resources"));
+        Files.writeString(head.resolve("other/src/main/resources/app.properties"), "a=b\n");
+        FakeRunner runner = FakeRunner.ok();
+        runner.omitInModule = "other"; // a module with nothing to analyze writes no reports at all
+
+        CheckoutAnalysis result = serviceWithSpotbugs(runner).analyze(head, spotbugsCfg("other"));
+
+        assertThat(result.buildSucceeded()).isTrue();
+        assertThat(result.findings()).isEmpty();
+    }
+
+    private static QualityConfig spotbugsCfg(String... modules) {
+        return new QualityConfig(25, List.of(modules), Severity.MAJOR, false,
+                new ToolConfig(true, "preset:default"), new ToolConfig(false, "preset:default"),
+                new SpotbugsConfig(true, false, "medium"), true, List.of(), "", "hash");
+    }
+
+    private static CheckoutAnalysisService serviceWithSpotbugs(FakeRunner runner) {
+        return new CheckoutAnalysisService(List.of(new CheckstyleAdapter(), new ArchUnitAdapter(),
+                new SpotbugsAdapter()), () -> runner, () -> TOOLSET, FINGERPRINTS, Duration.ofMinutes(20));
+    }
+
+    @Test
     void snippet_atFileStart() throws IOException {
         Finding f = singleFinding(5, 1);
 
@@ -567,6 +660,10 @@ class CheckoutAnalysisServiceTest {
         String failModule;
         String checkstyleXml;
         int extraTestFailures;
+        /** Reports not written: "checkstyle" and/or "surefire". */
+        Set<String> omit = Set.of();
+        /** Module in which no report at all is written. */
+        String omitInModule;
 
         private FakeRunner(MavenResult result, boolean writeReports) {
             this.result = result;
@@ -595,7 +692,7 @@ class CheckoutAnalysisServiceTest {
             if (module.equals(failModule)) {
                 return new MavenResult(1, false, "BUILD FAILURE", "full");
             }
-            if (writeReports) {
+            if (writeReports && !module.equals(omitInModule)) {
                 try {
                     writeReports(workdir, module);
                 } catch (IOException e) {
@@ -609,7 +706,9 @@ class CheckoutAnalysisServiceTest {
             Path target = workdir.resolve(module).resolve("target");
             Files.createDirectories(target.resolve("surefire-reports"));
             Path checkstyle = target.resolve("checkstyle-result.xml");
-            if (corruptReports) {
+            if (omit.contains("checkstyle")) {
+                // nothing
+            } else if (corruptReports) {
                 Files.writeString(checkstyle, "<checkstyle", StandardCharsets.UTF_8);
             } else {
                 String root = workdir.toAbsolutePath().normalize().toString().replace('\\', '/');
@@ -617,6 +716,9 @@ class CheckoutAnalysisServiceTest {
                         : Files.readString(FIXTURES.resolve("checkstyle-result.xml"));
                 // the report names files by the absolute path of the checkout, as Maven would
                 Files.writeString(checkstyle, template.replace("/workspaces/run-1", root).replace("%ROOT%", root));
+            }
+            if (omit.contains("surefire")) {
+                return;
             }
             Files.copy(FIXTURES.resolve("surefire-ArchitectureTest.xml"),
                     target.resolve("surefire-reports/TEST-ArchitectureTest.xml"));

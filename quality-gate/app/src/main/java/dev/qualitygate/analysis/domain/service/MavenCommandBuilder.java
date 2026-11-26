@@ -44,10 +44,17 @@ public final class MavenCommandBuilder {
                 "-f", modulePom(module),
                 "-Dmaven.repo.local.tail=" + SEED_REPOSITORY,
                 "-DskipITs",
-                "-Dmaven.test.failure.ignore=true"));
+                "-Dmaven.test.failure.ignore=true",
+                // User properties beat the <properties> of the analyzed pom, so a pull request cannot switch the
+                // analysis off with e.g. <checkstyle.skip>true</checkstyle.skip>. An explicit <skip> in a plugin's
+                // <configuration> is overridden through qg.plugin.<id>.config.skip in the settings profile.
+                "-DskipTests=false",
+                "-Dmaven.test.skip=false",
+                "-Dmaven.test.skip.exec=false"));
         List<String> goals = new ArrayList<>(List.of("verify"));
 
         if (cfg.checkstyle().enabled()) {
+            argv.add("-Dcheckstyle.skip=false");
             argv.add("-Dcheckstyle.config.location=" + configPath(cfg.checkstyle(), "checkstyle.xml", work));
             argv.add("-Dcheckstyle.failOnViolation=false");
             argv.add("-Dcheckstyle.consoleOutput=false");
@@ -57,6 +64,7 @@ public final class MavenCommandBuilder {
             goals.add(CHECKSTYLE_PLUGIN + ":" + toolset.get("checkstyle.plugin") + ":check");
         }
         if (cfg.pmd().enabled()) {
+            argv.add("-Dpmd.skip=false");
             argv.add("-DtargetJdk=" + cfg.javaVersion());
             argv.add("-Dformat=xml");
             argv.add("-Dpmd.failOnViolation=false");
@@ -65,6 +73,7 @@ public final class MavenCommandBuilder {
         }
         SpotbugsConfig spotbugs = cfg.spotbugs();
         if (spotbugs.enabled()) {
+            argv.add("-Dspotbugs.skip=false");
             argv.add("-Dspotbugs.xmlOutput=true");
             argv.add("-Dspotbugs.failOnError=false");
             argv.add("-Dspotbugs.threshold=" + threshold(spotbugs.threshold()));
@@ -83,6 +92,7 @@ public final class MavenCommandBuilder {
             props.put("qg.plugin.checkstyle.coordinates", CHECKSTYLE_PLUGIN + ":" + toolset.get("checkstyle.plugin"));
             props.put("qg.plugin.checkstyle.dependencies",
                     "com.puppycrawl.tools:checkstyle:" + toolset.get("checkstyle.engine"));
+            props.put("qg.plugin.checkstyle.config.skip", "false");
         }
         if (cfg.pmd().enabled()) {
             String engine = toolset.get("pmd.engine");
@@ -93,11 +103,13 @@ public final class MavenCommandBuilder {
             props.put("qg.plugin.pmd.coordinates", PMD_PLUGIN + ":" + toolset.get("pmd.plugin"));
             props.put("qg.plugin.pmd.dependencies", String.join(",", deps));
             props.put("qg.plugin.pmd.config.rulesets", configPath(cfg.pmd(), "pmd-ruleset.xml", work));
+            props.put("qg.plugin.pmd.config.skip", "false");
         }
         if (cfg.spotbugs().enabled()) {
             props.put("qg.plugin.spotbugs.coordinates", SPOTBUGS_PLUGIN + ":" + toolset.get("spotbugs.plugin"));
             props.put("qg.plugin.spotbugs.dependencies",
                     "com.github.spotbugs:spotbugs:" + toolset.get("spotbugs.engine"));
+            props.put("qg.plugin.spotbugs.config.skip", "false");
             if (cfg.spotbugs().findsecbugs()) {
                 String v = toolset.get("findsecbugs");
                 props.put("spotbugs.pluginList", SEED_REPOSITORY + "/com/h3xstream/findsecbugs/findsecbugs-plugin/"

@@ -23,13 +23,16 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystems;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.PathMatcher;
+import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -54,6 +57,7 @@ public class CheckoutAnalysisService implements AnalyzeCheckoutUseCase {
     private static final String EFFECTIVE_DIR = "effective";
     private static final String PRESET_PREFIX = "preset:";
     private static final long MAX_RULE_FILE_BYTES = 5L * 1024 * 1024;
+    private static final List<String> TEST_SOURCE_SUFFIXES = List.of(".java", ".kt", ".groovy", ".scala");
 
     private final List<AnalyzerPort> analyzers;
     private final Supplier<MavenRunnerPort> runner;
@@ -129,7 +133,14 @@ public class CheckoutAnalysisService implements AnalyzeCheckoutUseCase {
             for (AnalyzerPort analyzer : enabled) {
                 List<Path> found = reports.get(analyzer);
                 if (found.isEmpty()) {
-                    continue;
+                    if (nothingToAnalyze(analyzer.tool(), moduleDir)) {
+                        continue;
+                    }
+                    // Fail closed: an enabled tool that left no report (skipped by the analyzed pom, crashed, out of
+                    // memory) must never look like a clean analysis.
+                    return CheckoutAnalysis.failed(analyzer.tool() + " is enabled but produced no report in module "
+                            + module + " (skipped by the build, or crashed); refusing to treat it as clean",
+                            result.logTail100());
                 }
                 try {
                     raw.addAll(analyzer.parse(found, root, module));
@@ -261,6 +272,63 @@ public class CheckoutAnalysisService implements AnalyzeCheckoutUseCase {
         Path file = root.resolve(MavenCommandBuilder.SETTINGS_RELATIVE_PATH);
         Files.deleteIfExists(file);
         Files.writeString(file, xml, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
+    }
+
+    /**
+     * The only cases in which an enabled tool may legitimately write no report: ArchUnit (surefire) when the module
+     * has no test sources; Checkstyle and PMD when the module has no Java sources outside {@code src/test} and
+     * {@code target}; SpotBugs when, in addition, {@code target/classes} holds no class file.
+     */
+    private static boolean nothingToAnalyze(String tool, Path moduleDir) {
+        return switch (tool) {
+            case "archunit" -> !containsFile(moduleDir.resolve("src/test"), List.of(), TEST_SOURCE_SUFFIXES);
+            case "checkstyle", "pmd" -> !hasMainJava(moduleDir);
+            case "spotbugs" -> !hasMainJava(moduleDir)
+                    && !containsFile(moduleDir.resolve("target/classes"), List.of(), List.of(".class"));
+            default -> false;
+        };
+    }
+
+    private static boolean hasMainJava(Path moduleDir) {
+        return containsFile(moduleDir, List.of(moduleDir.resolve("target"), moduleDir.resolve("src/test"),
+                moduleDir.resolve(QG_DIR)), List.of(".java"));
+    }
+
+    /** True when a regular file with one of the suffixes lies under {@code dir}, skipping {@code excluded} trees. */
+    private static boolean containsFile(Path dir, List<Path> excluded, List<String> suffixes) {
+        if (!Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) {
+            return false;
+        }
+        boolean[] found = {false};
+        try {
+            Files.walkFileTree(dir, new SimpleFileVisitor<>() {
+                @Override
+                public FileVisitResult preVisitDirectory(Path d,
+                        BasicFileAttributes attrs) {
+                    return excluded.contains(d) ? FileVisitResult.SKIP_SUBTREE
+                            : FileVisitResult.CONTINUE;
+                }
+
+                @Override
+                public FileVisitResult visitFile(Path f,
+                        BasicFileAttributes attrs) {
+                    String name = f.getFileName().toString();
+                    if (attrs.isRegularFile() && suffixes.stream().anyMatch(name::endsWith)) {
+                        found[0] = true;
+                        return FileVisitResult.TERMINATE;
+                    }
+                    return FileVisitResult.CONTINUE;
+                }
+
+                @Override
+                public FileVisitResult visitFileFailed(Path f, IOException e) {
+                    return FileVisitResult.CONTINUE;
+                }
+            });
+        } catch (IOException e) {
+            return true; // unreadable: assume there is something to analyze (fail closed)
+        }
+        return found[0];
     }
 
     private static String describe(Duration d) {
