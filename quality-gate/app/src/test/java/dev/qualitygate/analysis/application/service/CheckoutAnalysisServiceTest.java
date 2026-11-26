@@ -348,6 +348,153 @@ class CheckoutAnalysisServiceTest {
         assertThat(f.snippet()).containsExactly("l1", "l2", "l3");
     }
 
+    private static QualityConfig repoRefs(String checkstyleRef, String pmdRef) {
+        return new QualityConfig(25, List.of("server"), Severity.MAJOR, false,
+                new ToolConfig(true, checkstyleRef), new ToolConfig(true, pmdRef),
+                new SpotbugsConfig(false, false, "medium"), false, List.of(), "", "hash");
+    }
+
+    private static Path argPath(List<String> argv, String prefix) {
+        return Path.of(argv.stream().filter(a -> a.startsWith(prefix)).findFirst().orElseThrow()
+                .substring(prefix.length()));
+    }
+
+    private static Path pmdRulesetsFromSettings(Path checkout) throws IOException {
+        String settings = Files.readString(checkout.resolve(".qg/settings.xml"));
+        String open = "<qg.plugin.pmd.config.rulesets>";
+        int from = settings.indexOf(open) + open.length();
+        return Path.of(settings.substring(from, settings.indexOf("</qg.plugin.pmd.config.rulesets>")));
+    }
+
+    @Test
+    void configRoot_referencedRuleFilesComeFromConfigRoot_notFromAnalyzedCheckout() throws IOException {
+        Path head = checkout("head", "head");
+        Path base = checkout("base", "base");
+        Files.createDirectories(base.resolve("config"));
+        Files.writeString(base.resolve("config/checkstyle.xml"), "<module name=\"BASE-CHECKSTYLE\"/>");
+        Files.writeString(base.resolve("config/pmd.xml"), "<ruleset name=\"BASE-PMD\"/>");
+        Files.createDirectories(head.resolve("config"));
+        Files.writeString(head.resolve("config/checkstyle.xml"), ""); // the PR empties its own rules
+        Files.writeString(head.resolve("config/pmd.xml"), "");
+        FakeRunner runner = FakeRunner.ok();
+
+        CheckoutAnalysis result = service(runner).analyze(head, repoRefs("config/checkstyle.xml", "config/pmd.xml"),
+                base);
+
+        assertThat(result.buildSucceeded()).isTrue();
+        Path checkstyle = argPath(runner.calls.get(0), "-Dcheckstyle.config.location=");
+        assertThat(Files.readString(checkstyle)).isEqualTo("<module name=\"BASE-CHECKSTYLE\"/>");
+        assertThat(checkstyle.normalize()).isNotEqualTo(head.resolve("config/checkstyle.xml").toAbsolutePath().normalize());
+        Path pmd = pmdRulesetsFromSettings(head);
+        assertThat(Files.readString(pmd)).isEqualTo("<ruleset name=\"BASE-PMD\"/>");
+        assertThat(Files.readString(head.resolve("config/checkstyle.xml"))).isEmpty(); // tracked file untouched
+    }
+
+    @Test
+    void configRoot_presetsUnchanged() throws IOException {
+        Path head = checkout("head", "head");
+        Path base = checkout("base", "base");
+        FakeRunner runner = FakeRunner.ok();
+
+        service(runner).analyze(head, repoRefs("preset:default", "preset:default"), base);
+
+        assertThat(runner.calls.get(0)).contains("-Dcheckstyle.config.location=/qg/presets/default/checkstyle.xml");
+    }
+
+    @Test
+    void configRoot_missingReferencedFile_failsReadably_withoutRunningMaven() throws IOException {
+        Path head = checkout("head", "head");
+        Path base = checkout("base", "base");
+        Files.createDirectories(head.resolve("config"));
+        Files.writeString(head.resolve("config/checkstyle.xml"), "<module/>"); // present only in head
+        FakeRunner runner = FakeRunner.ok();
+
+        CheckoutAnalysis result = service(runner).analyze(head, repoRefs("config/checkstyle.xml", "preset:default"),
+                base);
+
+        assertThat(result.buildSucceeded()).isFalse();
+        assertThat(result.error()).isEqualTo(
+                "checkstyle.config: file not found in the effective configuration: config/checkstyle.xml");
+        assertThat(runner.calls).isEmpty();
+    }
+
+    @Test
+    void configRoot_refEscapingConfigRoot_rejected() throws IOException {
+        Path head = checkout("head", "head");
+        Path base = checkout("base", "base");
+        Files.writeString(tmp.resolve("outside.xml"), "<module/>");
+        FakeRunner runner = FakeRunner.ok();
+
+        CheckoutAnalysis result = service(runner).analyze(head, repoRefs("preset:default", "../outside.xml"), base);
+
+        assertThat(result.buildSucceeded()).isFalse();
+        assertThat(result.error()).isEqualTo("pmd.rulesets: path escapes the configuration root: ../outside.xml");
+        assertThat(runner.calls).isEmpty();
+    }
+
+    @Test
+    void configRoot_symlinkOutOfConfigRoot_rejected() throws IOException {
+        Path head = checkout("head", "head");
+        Path base = checkout("base", "base");
+        Path secret = tmp.resolve("secret.xml");
+        Files.writeString(secret, "<module/>");
+        Files.createDirectories(base.resolve("config"));
+        try {
+            Files.createSymbolicLink(base.resolve("config/checkstyle.xml"), secret);
+        } catch (IOException | UnsupportedOperationException | SecurityException e) {
+            Assumptions.abort("symbolic links are not available: " + e);
+        }
+        FakeRunner runner = FakeRunner.ok();
+
+        CheckoutAnalysis result = service(runner).analyze(head, repoRefs("config/checkstyle.xml", "preset:default"),
+                base);
+
+        assertThat(result.buildSucceeded()).isFalse();
+        assertThat(result.error()).contains("escapes the configuration root");
+        assertThat(runner.calls).isEmpty();
+    }
+
+    @Test
+    void configRoot_committedSymlinkAtStagingDir_notFollowed() throws IOException {
+        Path head = checkout("head", "head");
+        Path base = checkout("base", "base");
+        Files.createDirectories(base.resolve("config"));
+        Files.writeString(base.resolve("config/checkstyle.xml"), "<module name=\"BASE\"/>");
+        Path outside = Files.createDirectories(tmp.resolve("victim"));
+        Files.createDirectories(head.resolve(".qg"));
+        try {
+            Files.createSymbolicLink(head.resolve(".qg/effective"), outside);
+        } catch (IOException | UnsupportedOperationException | SecurityException e) {
+            Assumptions.abort("symbolic links are not available: " + e);
+        }
+        FakeRunner runner = FakeRunner.ok();
+
+        CheckoutAnalysis result = service(runner).analyze(head, repoRefs("config/checkstyle.xml", "preset:default"),
+                base);
+
+        assertThat(result.buildSucceeded()).isTrue();
+        try (Stream<Path> s = Files.list(outside)) {
+            assertThat(s).isEmpty();
+        }
+        assertThat(Files.isSymbolicLink(head.resolve(".qg/effective"))).isFalse();
+    }
+
+    @Test
+    void configRoot_hugeReferencedFile_rejected() throws IOException {
+        Path head = checkout("head", "head");
+        Path base = checkout("base", "base");
+        Files.createDirectories(base.resolve("config"));
+        try (RandomAccessFile f = new RandomAccessFile(base.resolve("config/checkstyle.xml").toFile(), "rw")) {
+            f.setLength(6L * 1024 * 1024);
+        }
+
+        CheckoutAnalysis result = service(FakeRunner.ok()).analyze(head,
+                repoRefs("config/checkstyle.xml", "preset:default"), base);
+
+        assertThat(result.buildSucceeded()).isFalse();
+        assertThat(result.error()).contains("checkstyle.config").contains("larger than");
+    }
+
     /** One checkstyle error at {@code line} of a {@code lines}-line file. */
     private Finding singleFinding(int lines, int line) throws IOException {
         Path head = tmp.resolve("snip" + lines + "_" + line);

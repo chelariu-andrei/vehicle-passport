@@ -16,6 +16,7 @@ import dev.qualitygate.ci.application.service.CiFakes.FakeAnalysis;
 import dev.qualitygate.ci.application.service.CiFakes.FakeConfig;
 import dev.qualitygate.ci.application.service.CiFakes.FakeFiles;
 import dev.qualitygate.ci.application.service.CiFakes.RecordingOutput;
+import dev.qualitygate.ci.application.service.CiFakes.TestError;
 import dev.qualitygate.ci.domain.model.CiGateReport;
 import dev.qualitygate.ci.infrastructure.feature.ConfigFeatureAdapter;
 import dev.qualitygate.config.application.service.ConfigService;
@@ -31,6 +32,7 @@ import dev.qualitygate.shared.kernel.Severity;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -43,9 +45,10 @@ class CiGateServiceTest {
     private final FakeAnalysis analysis = new FakeAnalysis();
     private final FakeFiles files = new FakeFiles().diff(DIFF_A_LINE_2);
     private final RecordingOutput output = new RecordingOutput();
+    private final List<String> stderr = new ArrayList<>();
 
     private CiGateService service() {
-        return new CiGateService(config, analysis, CiFakes.realEvaluation(), files, output);
+        return new CiGateService(config, analysis, CiFakes.realEvaluation(), files, output, stderr::add);
     }
 
     private static void assertNoStackTrace(CiGateReport report) {
@@ -378,5 +381,158 @@ class CiGateServiceTest {
 
         assertThat(svc.run(CiFakes.pr())).isEqualTo(ExitCode.ERROR);
         assertThat(writes[0]).isEqualTo(1);
+    }
+
+    // --- review round 1 ---
+
+    @Test
+    void baseAndHead_bothAnalyzedWithConfigFromAsConfigRoot() {
+        analysis.put(BASE, ok()).put(HEAD, ok());
+
+        service().run(CiFakes.pr());
+
+        assertThat(analysis.calls).extracting(AnalyzeCall::configRoot).containsExactly(BASE, BASE);
+    }
+
+    @Test
+    void pushMode_configRootIsConfigFrom() {
+        analysis.put(HEAD, ok());
+
+        service().run(CiFakes.push());
+
+        assertThat(analysis.calls).extracting(AnalyzeCall::configRoot).containsExactly(HEAD);
+    }
+
+    @Test
+    void garbageDiff_error_beforeAnalysis() {
+        files.diff("this is not a diff\nat all\n");
+
+        assertThat(service().run(CiFakes.pr())).isEqualTo(ExitCode.ERROR);
+
+        assertThat(output.only().errors()).anySatisfy(e -> assertThat(e).contains("not a git unified diff"));
+        assertThat(analysis.calls).isEmpty();
+    }
+
+    @Test
+    void emptyDiffWithNewFindings_error() {
+        files.diff("");
+        analysis.put(BASE, ok())
+                .put(HEAD, ok(finding("n", Category.CODE_STYLE, Severity.MAJOR, "server/A.java", 2)));
+
+        assertThat(service().run(CiFakes.pr())).isEqualTo(ExitCode.ERROR);
+
+        CiGateReport r = output.only();
+        assertThat(r.summary().gate()).isEqualTo(GateResult.ERROR);
+        assertThat(r.errors()).anySatisfy(e -> assertThat(e).contains("diff is empty").contains("1 new finding"));
+    }
+
+    @Test
+    void emptyDiffNoNewFindings_passes() {
+        files.diff("");
+        Finding same = finding("e", Category.CODE_STYLE, Severity.MAJOR, "server/A.java", 2);
+        analysis.put(BASE, ok(same)).put(HEAD, ok(same));
+
+        assertThat(service().run(CiFakes.pr())).isEqualTo(ExitCode.PASSED);
+        assertThat(output.only().findings()).extracting(Finding::status).containsExactly(BaselineStatus.EXISTING);
+    }
+
+    @Test
+    void jvmError_errorReport_writtenOnce() {
+        analysis.errorWith = new TestError("stack blown");
+
+        assertThat(service().run(CiFakes.pr())).isEqualTo(ExitCode.ERROR);
+
+        CiGateReport r = output.only();
+        assertThat(r.summary().gate()).isEqualTo(GateResult.ERROR);
+        assertThat(r.errors()).anySatisfy(e -> assertThat(e).contains("TestError").contains("stack blown"));
+        assertNoStackTrace(r);
+    }
+
+    @Test
+    void outputFailure_causeLoggedSanitized_withEarlierGateErrors() {
+        analysis.put(BASE, ok()).put(HEAD, CheckoutAnalysis.failed("head broke\n::error::forged", "tail"));
+        CiGateService svc = new CiGateService(config, analysis, CiFakes.realEvaluation(), files, (r, a) -> {
+            throw new IllegalStateException("x\n::set-output name=a::b");
+        }, stderr::add);
+
+        assertThat(svc.run(CiFakes.pr())).isEqualTo(ExitCode.ERROR);
+
+        assertThat(stderr).anySatisfy(l -> assertThat(l).contains("IllegalStateException").contains("set-output"));
+        assertThat(stderr).anySatisfy(l -> assertThat(l).contains("head broke"));
+        assertThat(stderr).allSatisfy(l -> assertThat(l).doesNotContain("\n").doesNotContain("\r")
+                .doesNotContain("::"));
+    }
+
+    @Test
+    void pullRequestBaseEqualsHead_error() {
+        CiArgs same = CiFakes.pr(HEAD, Path.of("work", "x", "..", "head"), BASE, false);
+
+        assertThat(service().run(same)).isEqualTo(ExitCode.ERROR);
+        assertThat(output.only().errors()).anySatisfy(e -> assertThat(e).contains("same directory"));
+        assertThat(analysis.calls).isEmpty();
+    }
+
+    @Test
+    void pullRequestBaseEqualsHead_viaSymlink_error(@TempDir Path tmp) throws IOException {
+        Path head = Files.createDirectories(tmp.resolve("head"));
+        Path link = tmp.resolve("base-link");
+        try {
+            Files.createSymbolicLink(link, head);
+        } catch (IOException | UnsupportedOperationException | SecurityException e) {
+            org.junit.jupiter.api.Assumptions.abort("symbolic links are not available: " + e);
+        }
+
+        assertThat(service().run(CiFakes.pr(head, link, link, false))).isEqualTo(ExitCode.ERROR);
+        assertThat(output.only().errors()).anySatisfy(e -> assertThat(e).contains("same directory"));
+    }
+
+    @Test
+    void pullRequestNestedCheckouts_error() {
+        CiArgs nested = CiFakes.pr(HEAD, HEAD.resolve("base"), HEAD.resolve("base"), false);
+
+        assertThat(service().run(nested)).isEqualTo(ExitCode.ERROR);
+        assertThat(output.only().errors()).anySatisfy(e -> assertThat(e).contains("inside"));
+        assertThat(analysis.calls).isEmpty();
+    }
+
+    @Test
+    void pullRequestConfigFromHeadWithoutBootstrap_error() {
+        assertThat(service().run(CiFakes.pr(HEAD, BASE, Path.of("work", ".", "head"), false)))
+                .isEqualTo(ExitCode.ERROR);
+
+        assertThat(output.only().errors()).anySatisfy(e -> assertThat(e).contains("--config-from").contains("--bootstrap"));
+        assertThat(config.loaded).isEmpty();
+        assertThat(analysis.calls).isEmpty();
+    }
+
+    @Test
+    void pullRequestConfigFromHeadWithBootstrap_runs() {
+        analysis.put(BASE, ok()).put(HEAD, ok());
+
+        assertThat(service().run(CiFakes.pr(HEAD, BASE, HEAD, true))).isEqualTo(ExitCode.PASSED);
+        CiGateReport r = output.only();
+        assertThat(r.bootstrap()).isTrue();
+        assertThat(r.configChangedInPr()).isFalse();
+        assertThat(analysis.calls).extracting(AnalyzeCall::configRoot).containsExactly(HEAD, HEAD);
+    }
+
+    @Test
+    void headConfigDiffers_comparesNormalizedPaths() {
+        analysis.put(BASE, ok()).put(HEAD, ok());
+        // config-from spelled differently from --head but the same directory: not a different config
+        config.put(Path.of("work", "x", "..", "base"), new ConfigResult.Ok(config("h1")));
+
+        service().run(CiFakes.pr(HEAD, BASE, Path.of("work", "x", "..", "base"), false));
+
+        assertThat(config.loaded).hasSize(2);
+        assertThat(output.only().configChangedInPr()).isFalse();
+    }
+
+    @Test
+    void forkSkip_doesNotParseHeadConfig() {
+        service().run(CiFakes.pr(true));
+
+        assertThat(config.loaded).containsExactly(BASE);
+        assertThat(output.only().configChangedInPr()).isFalse();
     }
 }

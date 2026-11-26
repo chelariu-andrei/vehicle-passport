@@ -61,6 +61,18 @@ final class CiFakes {
                 false, false, "headsha", "basesha");
     }
 
+    static CiArgs pr(Path head, Path base, Path configFrom, boolean bootstrap) {
+        return new CiArgs(head, Optional.of(base), configFrom, CiArgs.Mode.PULL_REQUEST, OUT, Optional.of(DIFF),
+                false, bootstrap, false, "headsha", "basesha");
+    }
+
+    /** A JVM error that is not a RuntimeException, like StackOverflowError. */
+    static final class TestError extends Error {
+        TestError(String message) {
+            super(message);
+        }
+    }
+
     static CiArgs push() {
         return new CiArgs(HEAD, Optional.empty(), HEAD, CiArgs.Mode.PUSH, OUT, Optional.empty(), false, false,
                 false, "headsha", "");
@@ -125,13 +137,14 @@ final class CiFakes {
         }
     }
 
-    record AnalyzeCall(Path checkout, QualityConfig cfg) {
+    record AnalyzeCall(Path checkout, QualityConfig cfg, Path configRoot) {
     }
 
     static final class FakeAnalysis implements AnalysisPort {
         final Map<Path, CheckoutAnalysis> results = new HashMap<>();
         final List<AnalyzeCall> calls = new ArrayList<>();
         RuntimeException failWith;
+        Error errorWith;
 
         FakeAnalysis put(Path checkout, CheckoutAnalysis result) {
             results.put(checkout, result);
@@ -139,10 +152,13 @@ final class CiFakes {
         }
 
         @Override
-        public CheckoutAnalysis analyze(Path checkout, QualityConfig cfg) {
-            calls.add(new AnalyzeCall(checkout, cfg));
+        public CheckoutAnalysis analyze(Path checkout, QualityConfig cfg, Path configRoot) {
+            calls.add(new AnalyzeCall(checkout, cfg, configRoot));
             if (failWith != null) {
                 throw failWith;
+            }
+            if (errorWith != null) {
+                throw errorWith;
             }
             CheckoutAnalysis r = results.get(checkout);
             if (r == null) {

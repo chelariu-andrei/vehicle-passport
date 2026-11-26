@@ -20,8 +20,8 @@ public class AnalysisFeatureAdapter implements AnalysisPort {
     }
 
     @Override
-    public CheckoutAnalysis analyze(Path checkout, QualityConfig cfg) {
-        return analysis.analyze(checkout, cfg);
+    public CheckoutAnalysis analyze(Path checkout, QualityConfig cfg, Path configRoot) {
+        return analysis.analyze(checkout, cfg, configRoot);
     }
 
     @Override

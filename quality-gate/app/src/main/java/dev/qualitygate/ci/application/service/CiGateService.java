@@ -9,8 +9,10 @@ import dev.qualitygate.ci.application.port.out.ConfigPort;
 import dev.qualitygate.ci.application.port.out.EvaluationPort;
 import dev.qualitygate.ci.application.port.out.GateOutputPort;
 import dev.qualitygate.ci.domain.model.CiGateReport;
+import dev.qualitygate.ci.domain.service.ConsoleText;
 import dev.qualitygate.ci.domain.service.MeasuredCategories;
 import dev.qualitygate.ci.domain.service.UnifiedDiffParser;
+import dev.qualitygate.shared.kernel.BaselineStatus;
 import dev.qualitygate.shared.kernel.Category;
 import dev.qualitygate.shared.kernel.CheckoutAnalysis;
 import dev.qualitygate.shared.kernel.ConfigResult;
@@ -24,6 +26,7 @@ import dev.qualitygate.shared.kernel.RawFinding;
 import dev.qualitygate.shared.kernel.Scores;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -33,6 +36,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
@@ -49,15 +53,23 @@ public class CiGateService implements RunCiGateUseCase {
     private final EvaluationPort evaluation;
     private final CheckoutFilesPort files;
     private final GateOutputPort output;
+    private final Consumer<String> diagnostics;
 
     @Inject
     public CiGateService(ConfigPort config, AnalysisPort analysis, EvaluationPort evaluation, CheckoutFilesPort files,
                          GateOutputPort output) {
+        this(config, analysis, evaluation, files, output, System.err::println);
+    }
+
+    /** @param diagnostics last-resort console channel, used only when the outputs cannot be written */
+    CiGateService(ConfigPort config, AnalysisPort analysis, EvaluationPort evaluation, CheckoutFilesPort files,
+                  GateOutputPort output, Consumer<String> diagnostics) {
         this.config = config;
         this.analysis = analysis;
         this.evaluation = evaluation;
         this.files = files;
         this.output = output;
+        this.diagnostics = diagnostics;
     }
 
     @Override
@@ -65,25 +77,32 @@ public class CiGateService implements RunCiGateUseCase {
         CiGateReport report;
         try {
             report = gate(args);
-        } catch (RuntimeException e) {
-            report = error(args, false, List.of("unexpected error: " + describe(e)));
+        } catch (Throwable t) { // an Error (StackOverflowError, OOM) must still produce one ERROR report
+            report = error(args, false, List.of("unexpected error: " + describe(t)));
         }
         try {
             output.write(report, args);
-        } catch (RuntimeException e) {
-            return ExitCode.ERROR; // the outputs are incomplete, so the run cannot count as passed
+        } catch (Throwable t) {
+            // The outputs are incomplete, so the run cannot count as passed. Say why on the console, sanitized,
+            // because PR-controlled text could otherwise forge workflow commands.
+            diagnostics.accept("quality-gate: could not write the CI outputs: " + t.getClass().getSimpleName()
+                    + ": " + ConsoleText.sanitize(t.getMessage()));
+            diagnostics.accept("quality-gate: gate result was " + report.summary().gate());
+            for (String e : report.errors()) {
+                diagnostics.accept("quality-gate: error: " + ConsoleText.sanitize(e));
+            }
+            return ExitCode.ERROR;
         }
         return ExitCode.of(report.summary().gate());
     }
 
     private CiGateReport gate(CiArgs args) {
         boolean pullRequest = args.mode() == CiArgs.Mode.PULL_REQUEST;
-        if (pullRequest && args.base().isEmpty()) {
-            return error(args, false, List.of("--mode pull_request requires --base (the merge-base checkout); "
-                    + "refusing to evaluate without the right baseline"));
-        }
-        if (pullRequest && args.diff().isEmpty()) {
-            return error(args, false, List.of("--mode pull_request requires --diff (git diff -M of merge-base..head)"));
+        if (pullRequest) {
+            String problem = pullRequestArgsProblem(args);
+            if (problem != null) {
+                return error(args, false, List.of(problem));
+            }
         }
 
         ConfigResult effective = config.load(args.configFrom());
@@ -95,21 +114,50 @@ public class CiGateService implements RunCiGateUseCase {
             return error(args, false, errors);
         }
         QualityConfig cfg = ((ConfigResult.Ok) effective).config();
-        boolean configChanged = pullRequest && headConfigDiffers(args, cfg);
 
         if (args.fork() && !cfg.allowForks()) {
+            // decided before reading anything the fork controls, including its .quality.yml
             return report(args, GateResult.SKIPPED_FORK,
                     "fork pull request not analyzed (quality.pull_requests.allow_forks is false)", null,
-                    List.of(), List.of(), configChanged, 0, List.of());
+                    List.of(), List.of(), false, 0, List.of());
         }
-        return pullRequest ? pullRequest(args, cfg, configChanged) : push(args, cfg);
+        return pullRequest ? pullRequest(args, cfg, headConfigDiffers(args, cfg)) : push(args, cfg);
+    }
+
+    /** Null when the pull-request arguments can name a correct baseline; otherwise why not. */
+    private static String pullRequestArgsProblem(CiArgs args) {
+        if (args.base().isEmpty()) {
+            return "--mode pull_request requires --base (the merge-base checkout); "
+                    + "refusing to evaluate without the right baseline";
+        }
+        if (args.diff().isEmpty()) {
+            return "--mode pull_request requires --diff (git diff -M of merge-base..head)";
+        }
+        Path base = args.base().orElseThrow();
+        if (samePath(base, args.head())) {
+            return "--base and --head are the same directory (" + base + "); the merge-base must be its own checkout";
+        }
+        if (nested(base, args.head())) {
+            return "--base (" + base + ") and --head (" + args.head() + ") are nested inside one another; "
+                    + "use two separate checkouts";
+        }
+        if (!args.bootstrap() && samePath(args.configFrom(), args.head())) {
+            return "--config-from is the PR head (" + args.configFrom() + "); the effective config must come from "
+                    + "the base unless --bootstrap is given";
+        }
+        return null;
     }
 
     private CiGateReport pullRequest(CiArgs args, QualityConfig cfg, boolean configChanged) {
-        PrDiff diff = UnifiedDiffParser.parse(files.readDiff(args.diff().orElseThrow()));
+        String diffText = files.readDiff(args.diff().orElseThrow());
+        PrDiff diff = UnifiedDiffParser.parse(diffText);
+        if (!diffText.isBlank() && diff.files().isEmpty()) {
+            return error(args, configChanged, List.of("the --diff file is not a git unified diff (no file sections "
+                    + "found); refusing to decide which findings are in the diff"));
+        }
         Path basePath = args.base().orElseThrow();
-        CheckoutAnalysis base = analysis.analyze(basePath, cfg);
-        CheckoutAnalysis head = analysis.analyze(args.head(), cfg);
+        CheckoutAnalysis base = analysis.analyze(basePath, cfg, args.configFrom());
+        CheckoutAnalysis head = analysis.analyze(args.head(), cfg, args.configFrom());
         Set<Category> measured = MeasuredCategories.of(cfg);
 
         if (!head.buildSucceeded()) {
@@ -133,12 +181,20 @@ public class CiGateService implements RunCiGateUseCase {
         List<Finding> baseline = followRenames(base.findings(), diff.renames(), basePath);
         Evaluation r = evaluation.evaluate(head.findings(), baseline, diff, cfg.failOn(), head.kloc(),
                 measured);
+        long fresh = r.classified().stream().filter(f -> f.status() == BaselineStatus.NEW).count();
+        if (diff.files().isEmpty() && fresh > 0) {
+            // Identical trees cannot produce new findings: the diff and the checkouts do not belong together.
+            return report(args, GateResult.ERROR, baseNote(args), null, List.of(), List.of(), configChanged,
+                    head.testFailures(), List.of("the diff is empty but the head has " + fresh + " new finding"
+                            + (fresh == 1 ? "" : "s") + " relative to the base; the diff, --base and --head do not "
+                            + "match, refusing to pass the gate"));
+        }
         return report(args, r.gate(), baseNote(args), r.scores(), r.classified(), r.fixed(), configChanged,
                 head.testFailures(), List.of());
     }
 
     private CiGateReport push(CiArgs args, QualityConfig cfg) {
-        CheckoutAnalysis head = analysis.analyze(args.head(), cfg);
+        CheckoutAnalysis head = analysis.analyze(args.head(), cfg, args.configFrom());
         if (!head.buildSucceeded()) {
             return report(args, GateResult.ERROR, "push run", null, List.of(), List.of(), false,
                     head.testFailures(), failure("head", args.headSha(), head));
@@ -148,6 +204,28 @@ public class CiGateService implements RunCiGateUseCase {
                 MeasuredCategories.of(cfg));
         return report(args, GateResult.PASSED, "push run: no baseline, nothing gates", r.scores(), r.classified(),
                 List.of(), false, head.testFailures(), List.of());
+    }
+
+    /** Same directory, by normalized absolute path or, when both exist, by real path (symbolic links resolved). */
+    private static boolean samePath(Path a, Path b) {
+        return abs(a).equals(abs(b)) || real(a).equals(real(b));
+    }
+
+    private static boolean nested(Path a, Path b) {
+        return abs(a).startsWith(abs(b)) || abs(b).startsWith(abs(a))
+                || real(a).startsWith(real(b)) || real(b).startsWith(real(a));
+    }
+
+    private static Path abs(Path p) {
+        return p.toAbsolutePath().normalize();
+    }
+
+    private static Path real(Path p) {
+        try {
+            return p.toRealPath();
+        } catch (IOException | RuntimeException e) {
+            return abs(p);
+        }
     }
 
     /**
@@ -192,7 +270,7 @@ public class CiGateService implements RunCiGateUseCase {
 
     /** Head config invalid, unreadable or with another hash than the effective config counts as changed. */
     private boolean headConfigDiffers(CiArgs args, QualityConfig effective) {
-        if (args.head().equals(args.configFrom())) {
+        if (samePath(args.head(), args.configFrom())) {
             return false;
         }
         try {
@@ -239,8 +317,8 @@ public class CiGateService implements RunCiGateUseCase {
     }
 
     /** Type and message only: a stack trace would leak internals into PR-visible output. */
-    private static String describe(RuntimeException e) {
-        String message = e.getMessage();
-        return e.getClass().getSimpleName() + (message == null || message.isBlank() ? "" : ": " + message);
+    private static String describe(Throwable t) {
+        String message = t.getMessage();
+        return t.getClass().getSimpleName() + (message == null || message.isBlank() ? "" : ": " + message);
     }
 }

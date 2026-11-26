@@ -13,6 +13,7 @@ import dev.qualitygate.shared.kernel.CheckoutAnalysis;
 import dev.qualitygate.shared.kernel.Finding;
 import dev.qualitygate.shared.kernel.QualityConfig;
 import dev.qualitygate.shared.kernel.RawFinding;
+import dev.qualitygate.shared.kernel.ToolConfig;
 import dev.qualitygate.shared.kernel.Toolset;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Instance;
@@ -27,6 +28,7 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.PathMatcher;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -49,6 +51,9 @@ public class CheckoutAnalysisService implements AnalyzeCheckoutUseCase {
     private static final int SNIPPET_CONTEXT = 3;
     private static final long MAX_SOURCE_BYTES = 5L * 1024 * 1024;
     private static final String QG_DIR = ".qg";
+    private static final String EFFECTIVE_DIR = "effective";
+    private static final String PRESET_PREFIX = "preset:";
+    private static final long MAX_RULE_FILE_BYTES = 5L * 1024 * 1024;
 
     private final List<AnalyzerPort> analyzers;
     private final Supplier<MavenRunnerPort> runner;
@@ -142,8 +147,109 @@ public class CheckoutAnalysisService implements AnalyzeCheckoutUseCase {
     }
 
     @Override
+    public CheckoutAnalysis analyze(Path checkout, QualityConfig cfg, Path configRoot) {
+        QualityConfig staged;
+        try {
+            staged = stageRuleFiles(checkout.toAbsolutePath().normalize(), cfg, configRoot);
+        } catch (StagingException e) {
+            return CheckoutAnalysis.failed(e.getMessage(), "");
+        } catch (IOException e) {
+            return CheckoutAnalysis.failed("Cannot stage the effective rule files: " + e.getMessage(), "");
+        }
+        return analyze(checkout, staged);
+    }
+
+    @Override
     public String toolsetVersion() {
         return toolsetPort.toolset().version();
+    }
+
+    /** A readable configuration problem found while staging rule files. */
+    private static final class StagingException extends Exception {
+        StagingException(String message) {
+            super(message);
+        }
+    }
+
+    /**
+     * Copies each referenced repo-path rule file from {@code configRoot} into a fresh {@code .qg/effective/} of the
+     * analyzed checkout and points the config at the copy. Whatever the checkout has at {@code .qg/effective} (it is
+     * PR-controlled, possibly a symbolic link) is deleted without being followed.
+     */
+    private static QualityConfig stageRuleFiles(Path root, QualityConfig cfg, Path configRoot)
+            throws IOException, StagingException {
+        Path qg = root.resolve(QG_DIR);
+        if (Files.isSymbolicLink(qg)) {
+            throw new StagingException(QG_DIR + " is a symbolic link");
+        }
+        Path effective = qg.resolve(EFFECTIVE_DIR);
+        deleteWithoutFollowing(effective);
+        Files.createDirectories(effective);
+        Path realConfigRoot = configRoot.toRealPath();
+        ToolConfig checkstyle = stage("checkstyle.config", cfg.checkstyle(), realConfigRoot, effective);
+        ToolConfig pmd = stage("pmd.rulesets", cfg.pmd(), realConfigRoot, effective);
+        return new QualityConfig(cfg.javaVersion(), cfg.modules(), cfg.failOn(), cfg.allowForks(), checkstyle, pmd,
+                cfg.spotbugs(), cfg.architecture(), cfg.warnings(), cfg.rawYaml(), cfg.hash());
+    }
+
+    private static ToolConfig stage(String key, ToolConfig tool, Path realConfigRoot, Path effective)
+            throws IOException, StagingException {
+        if (tool == null || !tool.enabled() || tool.ref().startsWith(PRESET_PREFIX)) {
+            return tool;
+        }
+        String ref = tool.ref();
+        String rel = ref.replace('\\', '/');
+        while (rel.startsWith("./")) {
+            rel = rel.substring(2);
+        }
+        boolean escapes = rel.isEmpty() || rel.startsWith("/") || rel.matches("^[A-Za-z]:.*");
+        for (String segment : rel.split("/")) {
+            escapes |= "..".equals(segment);
+        }
+        Path source;
+        try {
+            source = escapes ? null : realConfigRoot.resolve(rel).normalize();
+        } catch (InvalidPathException e) {
+            source = null;
+        }
+        if (source == null || !source.startsWith(realConfigRoot)) {
+            throw new StagingException(key + ": path escapes the configuration root: " + ref);
+        }
+        if (!Files.exists(source, LinkOption.NOFOLLOW_LINKS)) {
+            throw new StagingException(key + ": file not found in the effective configuration: " + ref);
+        }
+        Path real = source.toRealPath();
+        if (!real.startsWith(realConfigRoot)) {
+            throw new StagingException(key + ": path escapes the configuration root: " + ref);
+        }
+        if (!Files.isRegularFile(real)) {
+            throw new StagingException(key + ": not a regular file in the effective configuration: " + ref);
+        }
+        if (Files.size(real) > MAX_RULE_FILE_BYTES) {
+            throw new StagingException(key + ": file larger than " + MAX_RULE_FILE_BYTES / (1024 * 1024)
+                    + " MiB: " + ref);
+        }
+        Path target = effective.resolve(rel).normalize();
+        if (!target.startsWith(effective)) {
+            throw new StagingException(key + ": path escapes the configuration root: " + ref);
+        }
+        Files.createDirectories(target.getParent());
+        Files.copy(real, target, StandardCopyOption.REPLACE_EXISTING);
+        return new ToolConfig(true, QG_DIR + "/" + EFFECTIVE_DIR + "/" + rel);
+    }
+
+    private static void deleteWithoutFollowing(Path path) throws IOException {
+        if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
+            return;
+        }
+        if (Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
+            try (Stream<Path> children = Files.list(path)) {
+                for (Path child : children.toList()) {
+                    deleteWithoutFollowing(child);
+                }
+            }
+        }
+        Files.delete(path); // a symbolic link is removed itself, its target is untouched
     }
 
     private static void writeSettings(Path root, String xml) throws IOException {
