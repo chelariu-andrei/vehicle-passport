@@ -1,0 +1,15 @@
+# CiImageIT fixture: all four analyzers enabled (Checkstyle, PMD, SpotBugs, ArchUnit/surefire) on a clean module with
+# one main class and one JUnit test, so each tool must really write its report inside the ci image. The committed
+# .mvn/jvm.config (an unknown JVM option) and .mvn/maven.config (skips every tool) would break or blank the run if
+# the quality-gate wrapper let Maven read the analyzed repository's .mvn/ (MAVEN_BASEDIR trick).
+quality:
+  java:
+    version: 21
+  checkstyle:
+    enabled: true
+  pmd:
+    enabled: true
+  spotbugs:
+    enabled: true
+  architecture:
+    enabled: true

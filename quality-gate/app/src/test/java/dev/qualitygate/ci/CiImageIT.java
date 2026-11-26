@@ -38,7 +38,8 @@ class CiImageIT {
     /** The Docker build context: {@code quality-gate/} (failsafe runs with {@code quality-gate/app} as cwd). */
     private static final Path CONTEXT = Path.of("..").toAbsolutePath().normalize();
     private static final Path FIXTURE = Path.of("src/test/resources/fixtures/ci/tiny-maven").toAbsolutePath();
-    private static final Path WORK = Path.of("target/ci-image-it").toAbsolutePath();
+    private static final Path FULL_FIXTURE = Path.of("src/test/resources/fixtures/ci/full-maven").toAbsolutePath();
+    private static final Path WORK =Path.of("target/ci-image-it").toAbsolutePath();
     private static final String ARBITRARY_USER = "1001:1001";
     private static final String HEAD_SHA = "1".repeat(40);
     private static final String BASE_SHA = "2".repeat(40);
@@ -239,6 +240,151 @@ class CiImageIT {
         assertThat(fresh.getFirst().path("gating").asBoolean()).isTrue();
         assertThat(out.resolve("report.sarif")).isNotEmptyFile();
         assertThat(out.resolve("summary.md")).isNotEmptyFile();
+    }
+
+    /** Every report the four analyzers must write, relative to the module ({@code AnalyzerPort.reportGlobs}). */
+    private static final List<String> FULL_REPORTS = List.of("target/checkstyle-result.xml", "target/pmd.xml",
+            "target/spotbugsXml.xml", "target/surefire-reports/TEST-full.GreeterTest.xml");
+
+    /**
+     * All four analyzers enabled on a clean module (one main class, one JUnit test), base and head both analyzed: each
+     * tool really writes its report in the built image (the "enabled analyzer without report fails" rule does not
+     * break a clean module), and the analyzed repository's poisoned {@code .mvn/} is never read.
+     */
+    @ParameterizedTest(name = "java {0}")
+    @MethodSource("javaVersions")
+    void allFourAnalyzersWriteReports_onCleanModule(int java) throws IOException {
+        Path dir = fresh("full-" + java);
+        Path base = copy(FULL_FIXTURE, dir.resolve("base"));
+        Path head = copy(FULL_FIXTURE, dir.resolve("head"));
+        Path out = Files.createDirectories(dir.resolve("out"));
+        Path m2 = Files.createDirectories(dir.resolve("m2"));
+        Path diff = Files.writeString(dir.resolve("pr.diff"), ""); // identical trees
+        openUp(dir);
+
+        Result r = runFull(java, base, head, diff, out, m2);
+
+        assertThat(r.exit()).as(r.output()).isZero();
+        JsonNode report = JSON.readTree(out.resolve("report.json").toFile());
+        assertThat(report.path("summary").path("gate").asText()).isEqualTo("PASSED");
+        assertThat(report.path("errors")).as(report.toString()).isEmpty();
+        assertThat(report.path("testFailures").asInt()).isZero();
+        for (Path tree : List.of(base, head)) {
+            for (String rel : FULL_REPORTS) {
+                assertThat(tree.resolve(rel)).as("%s in %s", rel, tree).isNotEmptyFile();
+            }
+            assertThat(read(tree.resolve(FULL_REPORTS.get(3)))).contains("tests=\"1\"").contains("greets");
+            assertThat(read(tree.resolve("target/spotbugsXml.xml"))).contains("full.Greeter");
+            assertThat(read(tree.resolve("target/pmd.xml"))).contains("<pmd");
+        }
+    }
+
+    /**
+     * N1: reports committed under {@code target/} are discarded before Maven runs. The PR moves the build output
+     * (variant 1) or skips surefire in the plugin configuration (variant 2), so the run itself writes no report there;
+     * the committed clean fakes must not be parsed, and the analysis fails closed instead of passing.
+     */
+    @ParameterizedTest(name = "java {0}")
+    @MethodSource("javaVersions")
+    void committedFakeReports_discarded_failClosed(int java) throws IOException {
+        Path dir = fresh("planted-" + java);
+        Path m2 = Files.createDirectories(dir.resolve("m2"));
+        Path diff = Files.writeString(dir.resolve("pr.diff"), "");
+
+        Path base1 = copy(FULL_FIXTURE, dir.resolve("base1"));
+        Path head1 = copy(FULL_FIXTURE, dir.resolve("head1"));
+        plantFakeReports(base1);
+        plantFakeReports(head1);
+        addBuild(head1, "<directory>${project.basedir}/elsewhere</directory>");
+        Path out1 = Files.createDirectories(dir.resolve("out1"));
+
+        Path base2 = copy(FULL_FIXTURE, dir.resolve("base2"));
+        Path head2 = copy(FULL_FIXTURE, dir.resolve("head2"));
+        plantFakeReports(head2);
+        addBuild(head2, "<plugins><plugin><artifactId>maven-surefire-plugin</artifactId>"
+                + "<configuration><skip>true</skip></configuration></plugin></plugins>");
+        Path out2 = Files.createDirectories(dir.resolve("out2"));
+        openUp(dir);
+
+        Result moved = runFull(java, base1, head1, diff, out1, m2);
+        assertThat(moved.exit()).as(moved.output()).isEqualTo(2);
+        JsonNode report1 = JSON.readTree(out1.resolve("report.json").toFile());
+        assertThat(report1.path("summary").path("gate").asText()).isEqualTo("ERROR");
+        assertThat(report1.path("errors").toString()).contains("no report");
+        assertThat(head1.resolve("target")).doesNotExist(); // the committed fakes were deleted, not parsed
+        assertThat(head1.resolve("elsewhere/checkstyle-result.xml")).isNotEmptyFile(); // the real run went there
+        assertThat(base1.resolve("target/checkstyle-result.xml")).content().doesNotContain(FAKE_MARKER);
+
+        Result skipped = runFull(java, base2, head2, diff, out2, m2);
+        assertThat(skipped.exit()).as(skipped.output()).isEqualTo(2);
+        JsonNode report2 = JSON.readTree(out2.resolve("report.json").toFile());
+        assertThat(report2.path("summary").path("gate").asText()).isEqualTo("ERROR");
+        assertThat(report2.path("errors").toString()).contains("archunit").contains("no report");
+        assertThat(head2.resolve("target/surefire-reports")).doesNotExist();
+        assertThat(head2.resolve("target/checkstyle-result.xml")).content().doesNotContain(FAKE_MARKER);
+    }
+
+    /**
+     * The wrapper's {@code -XX:+DisableAttachMechanism} is in effect in the image: a same-uid {@code jcmd} (what PR
+     * code could run) cannot attach to the running CLI. Positive control: re-enabled through QG_JAVA_OPTS, it can.
+     */
+    @ParameterizedTest(name = "java {0}")
+    @MethodSource("javaVersions")
+    void cliJvmRefusesAttach(int java) throws IOException {
+        Path dir = fresh("attach-" + java);
+        Path head = copy(FIXTURE.resolve("head"), dir.resolve("head"));
+        Path out = Files.createDirectories(dir.resolve("out"));
+        openUp(dir);
+        // $! is the CLI JVM itself (the wrapper execs java). Attach only once the JVM is up (3 s), while Maven runs.
+        String probe = "quality-gate --mode push --head-sha " + HEAD_SHA + " --head /work/head --out /out/%1$s"
+                + " > /out/%1$s.log 2>&1 & pid=$!; sleep 3;"
+                + " tr '\\0' ' ' < /proc/$pid/cmdline > /out/%1$s.cmdline;"
+                + " jcmd $pid VM.version > /out/%1$s.jcmd 2>&1; echo $? > /out/%1$s.jcmdrc; wait $pid";
+
+        Result off = docker("run", "--rm", "--network", "none", mount(head, "/work/head"), mount(out, "/out"),
+                "--entrypoint", "bash", image(java), "-c", probe.formatted("off"));
+        assertThat(off.exit()).as(read(out.resolve("off.log"))).isZero();
+        assertThat(read(out.resolve("off.cmdline"))).contains("-XX:+DisableAttachMechanism", "quarkus-run.jar");
+        assertThat(read(out.resolve("off.jcmdrc")).strip()).as(read(out.resolve("off.jcmd"))).isNotEqualTo("0");
+        assertThat(read(out.resolve("off.jcmd"))).doesNotContain("JDK 25");
+
+        Result on = docker("run", "--rm", "--network", "none", mount(head, "/work/head"), mount(out, "/out"),
+                "-e", "QG_JAVA_OPTS=-XX:-DisableAttachMechanism", "--entrypoint", "bash", image(java), "-c",
+                probe.formatted("on"));
+        assertThat(on.exit()).as(read(out.resolve("on.log"))).isZero();
+        assertThat(read(out.resolve("on.jcmdrc")).strip()).as(read(out.resolve("on.jcmd"))).isEqualTo("0");
+        assertThat(read(out.resolve("on.jcmd"))).contains("JDK 25");
+    }
+
+    private static final String FAKE_MARKER = "qg-committed-fake";
+
+    /** Clean, parseable fake reports for all four analyzers, committed under {@code target/}. */
+    private static void plantFakeReports(Path tree) throws IOException {
+        Path target = Files.createDirectories(tree.resolve("target/surefire-reports"));
+        Files.writeString(tree.resolve(FULL_REPORTS.get(0)),
+                "<checkstyle version=\"14.4.0\"><!--" + FAKE_MARKER + "--></checkstyle>");
+        Files.writeString(tree.resolve(FULL_REPORTS.get(1)), "<pmd version=\"7.29.0\"><!--" + FAKE_MARKER + "--></pmd>");
+        Files.writeString(tree.resolve(FULL_REPORTS.get(2)),
+                "<BugCollection version=\"4.10.5\"><!--" + FAKE_MARKER + "--></BugCollection>");
+        Files.writeString(target.resolve("TEST-full.GreeterTest.xml"), "<testsuite name=\"full.GreeterTest\" tests=\"1\""
+                + " failures=\"0\" errors=\"0\"><!--" + FAKE_MARKER + "--><testcase name=\"greets\""
+                + " classname=\"full.GreeterTest\"/></testsuite>");
+    }
+
+    private static void addBuild(Path tree, String buildContent) throws IOException {
+        Path pom = tree.resolve("pom.xml");
+        Files.writeString(pom, read(pom).replace("</project>", "  <build>" + buildContent + "</build>\n</project>"));
+    }
+
+    /**
+     * pull_request run of the full fixture. Not {@code --network none}: JUnit and the surefire JUnit Platform provider
+     * are not in the image's seed repository and are resolved into the mounted QG_M2_REPO (as the workflow's cache).
+     */
+    private static Result runFull(int java, Path base, Path head, Path diff, Path out, Path m2) {
+        return docker("run", "--rm", "--user", ARBITRARY_USER, mount(base, "/work/base"), mount(head, "/work/head"),
+                mount(diff, "/work/pr.diff"), mount(out, "/out"), mount(m2, "/cache/m2"), "-e", "QG_M2_REPO=/cache/m2",
+                image(java), "--mode", "pull_request", "--head", "/work/head", "--base", "/work/base",
+                "--diff", "/work/pr.diff", "--out", "/out", "--head-sha", HEAD_SHA, "--base-sha", BASE_SHA);
     }
 
     // --- helpers ---
