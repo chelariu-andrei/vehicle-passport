@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
-# Markdown summary of a PIT report. Usage: pit-summary.sh <mutations.xml> <threshold-percent>
+# Markdown summary of a PIT report. Usage: pit-summary.sh <mutations.xml> <threshold-percent> [annotations.json]
 # Prints counts, mutation score (killed / all mutants) and the first surviving mutants.
 # Exits 1 when the score is below the threshold (0 disables the check).
 set -uo pipefail
 
 report=${1:?mutations.xml}
 threshold=${2:-0}
+annotations=${3:-}
 
 if [ ! -s "$report" ]; then
   echo "No PIT report was produced."
   exit 1
 fi
 
-python3 - "$report" "$threshold" <<'PY'
+python3 - "$report" "$threshold" "$annotations" <<'PY'
 import sys
 import xml.etree.ElementTree as ET
 
@@ -44,6 +45,21 @@ if alive:
         desc = (m.findtext("description", "") or "").replace("|", "\\|").replace("\n", " ")
         print(f"| `{f}` | {line} | {desc} |")
     print()
+
+
+# One annotation per surviving mutant (the Check run shows the first 50 on the file and line).
+if len(sys.argv) > 3 and sys.argv[3]:
+    import json
+    notes = []
+    for m in alive:
+        cls = (m.findtext("mutatedClass", "") or "").split("$")[0].replace(".", "/")
+        if not cls:
+            continue
+        line = int(m.findtext("lineNumber", "1") or 1)
+        notes.append({"path": f"server/src/main/java/{cls}.java", "start_line": line, "end_line": line,
+                      "annotation_level": "warning", "title": "Surviving mutant",
+                      "message": "A test runs this line but does not notice: " + (m.findtext("description", "") or "")})
+    json.dump(notes, open(sys.argv[3], "w"))
 
 if threshold > 0:
     ok = score >= threshold
