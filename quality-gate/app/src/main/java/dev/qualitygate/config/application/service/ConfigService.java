@@ -5,6 +5,8 @@ import dev.qualitygate.config.application.port.out.ConfigParserPort;
 import dev.qualitygate.config.domain.model.ParseOutcome;
 import dev.qualitygate.config.domain.model.ParsedConfig;
 import dev.qualitygate.shared.kernel.ConfigResult;
+import dev.qualitygate.shared.kernel.ContractConfig;
+import dev.qualitygate.shared.kernel.FormattingConfig;
 import dev.qualitygate.shared.kernel.QualityConfig;
 import dev.qualitygate.shared.kernel.Severity;
 import dev.qualitygate.shared.kernel.SpotbugsConfig;
@@ -80,6 +82,14 @@ public class ConfigService implements LoadConfigUseCase {
         List<Path> referenced = new ArrayList<>();
         checkRef(root, realRoot, "checkstyle.config", checkstyle, errors, referenced);
         checkRef(root, realRoot, "pmd.rulesets", pmd, errors, referenced);
+        String style = p.formattingStyle() != null ? p.formattingStyle().trim() : FormattingConfig.DEFAULT_STYLE;
+        if (!"google".equals(style) && !"aosp".equals(style)) {
+            errors.add("quality.formatting.style: must be google or aosp, got: " + p.formattingStyle());
+        }
+        String openapi = p.contractsOpenapi() != null ? p.contractsOpenapi().trim() : ContractConfig.DEFAULT_OPENAPI;
+        if (confine(realRoot, openapi) == null) {
+            errors.add("contracts.openapi: path escapes repository: " + openapi);
+        }
         if (!errors.isEmpty()) {
             return new ConfigResult.Invalid(errors);
         }
@@ -101,6 +111,9 @@ public class ConfigService implements LoadConfigUseCase {
                 flag(p.findsecbugs(), true),
                 p.spotbugsThreshold() != null ? p.spotbugsThreshold() : "medium"),
             flag(p.architectureEnabled(), true),
+            new FormattingConfig(flag(p.formattingEnabled(), false), style),
+            new ToolConfig(flag(p.dependenciesEnabled(), false), ""),
+            new ContractConfig(flag(p.contractsEnabled(), false), openapi),
             List.copyOf(p.warnings()),
             raw,
             sha256(hashInput.toString()));

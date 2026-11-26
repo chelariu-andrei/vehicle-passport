@@ -10,7 +10,6 @@ import dev.qualitygate.ci.application.port.out.EvaluationPort;
 import dev.qualitygate.ci.application.port.out.GateOutputPort;
 import dev.qualitygate.ci.domain.model.CiGateReport;
 import dev.qualitygate.ci.domain.service.ConsoleText;
-import dev.qualitygate.ci.domain.service.MeasuredCategories;
 import dev.qualitygate.ci.domain.service.UnifiedDiffParser;
 import dev.qualitygate.shared.kernel.BaselineStatus;
 import dev.qualitygate.shared.kernel.Category;
@@ -162,7 +161,7 @@ public class CiGateService implements RunCiGateUseCase {
         List<Finding> baseline = base.buildSucceeded() ? followRenames(base.findings(), diff.renames(), basePath)
                 : null;
         CheckoutAnalysis head = analysis.analyze(args.head(), cfg, args.configFrom());
-        Set<Category> measured = MeasuredCategories.of(cfg);
+        Set<Category> measured = analysis.measuredCategories(cfg);
 
         if (!head.buildSucceeded()) {
             List<String> errors = new ArrayList<>(failure("head", args.headSha(), head));
@@ -204,7 +203,7 @@ public class CiGateService implements RunCiGateUseCase {
         }
         // No diff scope: nothing gates, the result is informational (parent spec section 8).
         Evaluation r = evaluation.evaluate(head.findings(), List.of(), null, cfg.failOn(), head.kloc(),
-                MeasuredCategories.of(cfg));
+                analysis.measuredCategories(cfg));
         return report(args, GateResult.PASSED, "push run: no baseline, nothing gates", r.scores(), r.classified(),
                 List.of(), false, head.testFailures(), List.of());
     }

@@ -171,6 +171,28 @@ final class CiFakes {
         public String toolsetVersion() {
             return "7";
         }
+
+        /** What the real analyzers declare: Checkstyle CODE_STYLE; PMD/SpotBugs CODE_STYLE, BUG, SECURITY; ArchUnit. */
+        @Override
+        public java.util.Set<dev.qualitygate.shared.kernel.Category> measuredCategories(QualityConfig cfg) {
+            java.util.Set<dev.qualitygate.shared.kernel.Category> m =
+                    java.util.EnumSet.noneOf(dev.qualitygate.shared.kernel.Category.class);
+            if (cfg.checkstyle().enabled()) {
+                m.add(dev.qualitygate.shared.kernel.Category.CODE_STYLE);
+            }
+            if (cfg.pmd().enabled() || cfg.spotbugs().enabled()) {
+                m.add(dev.qualitygate.shared.kernel.Category.CODE_STYLE);
+                m.add(dev.qualitygate.shared.kernel.Category.BUG);
+                m.add(dev.qualitygate.shared.kernel.Category.SECURITY);
+            }
+            if (cfg.architecture()) {
+                m.add(dev.qualitygate.shared.kernel.Category.ARCHITECTURE);
+            }
+            if (cfg.formatting().enabled()) {
+                m.add(dev.qualitygate.shared.kernel.Category.FORMATTING);
+            }
+            return java.util.Set.copyOf(m);
+        }
     }
 
     static final class FakeFiles implements CheckoutFilesPort {

@@ -85,4 +85,33 @@ class DiffScopeTest {
         assertThat(out.gating()).isFalse();
         assertThat(out.inDiff()).isFalse();
     }
+
+    @Test
+    void dependencyAndContractGateOutsideDiff() {
+        for (Category c : List.of(Category.DEPENDENCY, Category.CONTRACT)) {
+            Finding f = asNew(finding("a", c, Severity.MAJOR, "pom.xml", 100));
+            assertThat(scope.apply(List.of(f), pr(PATCH), Severity.MAJOR).get(0).gating()).as(c.name()).isTrue();
+        }
+    }
+
+    @Test
+    void formattingNewOutsideDiff_notGating() {
+        Finding f = asNew(finding("a", Category.FORMATTING, Severity.MAJOR, "A.java", 100));
+        assertThat(scope.apply(List.of(f), pr(PATCH), Severity.MAJOR).get(0).gating()).isFalse();
+    }
+
+    @Test
+    void fileLevelFindingIsInDiffWhenItsFileChanged() {
+        Finding changed = asNew(finding("a", Category.FORMATTING, Severity.MINOR, "A.java", 1));
+        Finding unchanged = asNew(finding("b", Category.FORMATTING, Severity.MINOR, "B.java", 1));
+        List<Finding> noLine = List.of(changed, unchanged).stream().map(f -> new Finding(f.id(), f.fingerprint(),
+                new dev.qualitygate.shared.kernel.RawFinding("t", "R", null, Category.FORMATTING, Severity.MINOR,
+                        f.raw().file(), null, null, "m", java.util.Map.of()), f.snippet(), 0, f.status(), false,
+                false, null, null, false, null)).toList();
+        List<Finding> out = scope.apply(noLine, pr(PATCH), Severity.MINOR);
+        assertThat(out.get(0).inDiff()).isTrue();
+        assertThat(out.get(0).gating()).isTrue();
+        assertThat(out.get(1).inDiff()).isFalse();
+        assertThat(out.get(1).gating()).isFalse();
+    }
 }

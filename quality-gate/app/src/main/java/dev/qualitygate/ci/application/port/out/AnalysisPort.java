@@ -1,8 +1,10 @@
 package dev.qualitygate.ci.application.port.out;
 
+import dev.qualitygate.shared.kernel.Category;
 import dev.qualitygate.shared.kernel.CheckoutAnalysis;
 import dev.qualitygate.shared.kernel.QualityConfig;
 import java.nio.file.Path;
+import java.util.Set;
 
 /** The analysis feature, as the CI gate sees it. */
 public interface AnalysisPort {
@@ -16,4 +18,7 @@ public interface AnalysisPort {
 
     /** Version of the pinned toolset, part of the baseline identity. */
     String toolsetVersion();
+
+    /** Categories with an enabled analyzer under {@code cfg}, so the others score as "not measured". */
+    Set<Category> measuredCategories(QualityConfig cfg);
 }

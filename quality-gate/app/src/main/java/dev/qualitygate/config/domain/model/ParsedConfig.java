@@ -17,9 +17,15 @@ public record ParsedConfig(
         Boolean findsecbugs,
         String spotbugsThreshold,
         Boolean architectureEnabled,
+        Boolean formattingEnabled,
+        String formattingStyle,
+        Boolean dependenciesEnabled,
+        Boolean contractsEnabled,
+        String contractsOpenapi,
         List<String> warnings) {
 
     public static ParsedConfig empty() {
-        return new ParsedConfig(null, null, null, null, null, null, null, null, null, null, null, null, List.of());
+        return new ParsedConfig(null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+                null, null, null, List.of());
     }
 }

@@ -14,7 +14,9 @@ import dev.qualitygate.shared.kernel.Severity;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import org.w3c.dom.Element;
 
 /** Parses Checkstyle's {@code checkstyle-result.xml}. */
@@ -24,6 +26,11 @@ public class CheckstyleAdapter implements AnalyzerPort {
     @Override
     public String tool() {
         return "checkstyle";
+    }
+
+    @Override
+    public Set<Category> categories() {
+        return EnumSet.of(Category.CODE_STYLE);
     }
 
     @Override

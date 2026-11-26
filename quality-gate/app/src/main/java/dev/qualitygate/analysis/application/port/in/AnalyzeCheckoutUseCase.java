@@ -1,8 +1,10 @@
 package dev.qualitygate.analysis.application.port.in;
 
+import dev.qualitygate.shared.kernel.Category;
 import dev.qualitygate.shared.kernel.CheckoutAnalysis;
 import dev.qualitygate.shared.kernel.QualityConfig;
 import java.nio.file.Path;
+import java.util.Set;
 
 public interface AnalyzeCheckoutUseCase {
 
@@ -22,4 +24,7 @@ public interface AnalyzeCheckoutUseCase {
 
     /** Version of the pinned toolset ({@code toolset.version}) analyses run with. */
     String toolsetVersion();
+
+    /** Categories reported by the analyzers enabled under {@code cfg}; the others are "not measured". */
+    Set<Category> measuredCategories(QualityConfig cfg);
 }
