@@ -24,7 +24,7 @@
 
 - A planted secret (e.g. `AKIA...` style token) must not occur anywhere in `report.json`, `report.sarif`, `summary.md`, annotations or logs (Task 5).
 - An analyzer whose tool crashes or leaves no report must give ERROR, not a clean pass (every task).
-- Docker-dependent tests (`@QuarkusTest` with Dev Services) do not run in the sandbox; coverage must say so instead of reporting 0 % as a regression (Task 4).
+- Tests that need Docker (`PersistenceProfile` Dev Services, Testcontainers) do not run in the sandbox, and by default `*IT` tests are skipped (`-DskipITs`); coverage must state which test scope ran (`testing.scope`, spec D5) instead of reporting a low number as a regression (Task 4).
 - PIT on a PR that changes no Java class, or more classes than `max_classes`, must neither fail nor run on everything (Task 8).
 - A CVE published today must not turn a PR red when the PR did not touch dependencies: base and head are scanned with the same data (Task 6).
 
@@ -66,7 +66,7 @@
 
 **Files:** create `analysis/infrastructure/adapter/jacoco/JacocoAdapter.java`; modify `MavenCommandBuilder` (+ test) and `settingsXml`.
 
-- [ ] **Step 1: Write failing tests:** `MavenCommandBuilderTest.addsJacocoPrepareAgentBeforeVerifyAndReportAfter` (argv order: `…:prepare-agent`, `verify`, `…:report`, with `-Djacoco.destFile=target/jacoco.exec`); `JacocoAdapterTest.oneFindingPerMethodWithZeroCoveredInstructions` (fixture `jacoco.xml`: 2 methods, 1 fully missed ⇒ 1 finding, rule `UncoveredMethod`, MAJOR, `TESTING`, line = method line); `.reportsLineCoverageMetric` (`coverage.line` = covered/(covered+missed) to one decimal); `.excludesGeneratedAndTestClasses`; `.noTestsExecutedGivesNoticeNotFindings` (when surefire ran 0 tests, emit metric `coverage.note=no unit tests executed` and zero findings; Review Focus 3).
+- [ ] **Step 1: Write failing tests:** `MavenCommandBuilderTest.addsJacocoPrepareAgentBeforeVerifyAndReportAfter` (argv order: `…:prepare-agent`, `verify`, `…:report`, with `-Djacoco.destFile=target/jacoco.exec`); `JacocoAdapterTest.oneFindingPerMethodWithZeroCoveredInstructions` (fixture `jacoco.xml`: 2 methods, 1 fully missed ⇒ 1 finding, rule `UncoveredMethod`, MAJOR, `TESTING`, line = method line); `.reportsLineCoverageMetric` (`coverage.line` = covered/(covered+missed) to one decimal); `.excludesGeneratedAndTestClasses`; `MavenCommandBuilderTest.scopeHermeticDropsSkipITsAndScopeUnitKeepsIt` (`testing.scope`, spec D5; `all` is rejected unless Docker access is configured); `.noTestsExecutedGivesNoticeNotFindings` (when surefire ran 0 tests, emit metric `coverage.note=no unit tests executed` and zero findings; Review Focus 3).
 - [ ] **Step 2: Run** them. Expected: FAIL.
 - [ ] **Step 3: Implement.** Report glob `target/site/jacoco/jacoco.xml`; parse with `AdapterSupport.parseXml`; map class `sourcefilename` + package to the repo path under `src/main/java`. Set the argLine via the user property only when the project's pom does not define one (the generated settings profile property `qg.plugin.jacoco.*` mechanism applies).
 - [ ] **Step 4: Run** the module tests and `CiImageIT` against `fixtures/ci/full-maven` extended with one untested method. Expected: PASS, one `UncoveredMethod`.
