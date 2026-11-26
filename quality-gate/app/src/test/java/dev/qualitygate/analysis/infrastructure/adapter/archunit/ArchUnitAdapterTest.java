@@ -86,6 +86,24 @@ class ArchUnitAdapterTest {
     }
 
     @Test
+    void bodyFallback_parsedWhenMessageLacksMarker() throws IOException {
+        Path report = suite("<testcase name=\"r1\" classname=\"ArchitectureTest\">"
+                + "<failure message=\"see stack trace\" type=\"java.lang.AssertionError\">"
+                + "java.lang.AssertionError: Architecture Violation [Priority: MEDIUM] - Rule 'body rule' was violated (1 times):\n"
+                + "Method &lt;a.b.E.m()&gt; calls z in (E.java:9)\n"
+                + "\tat com.tngtech.archunit.lang.ArchRule$Assertions.check(ArchRule.java:86)\n"
+                + "</failure></testcase>");
+
+        List<RawFinding> f = adapter.parse(List.of(report), tmp, "m");
+
+        assertThat(f).hasSize(1);
+        assertThat(f.get(0).rule()).isEqualTo("body rule");
+        assertThat(f.get(0).file()).isEqualTo("m/src/main/java/a/b/E.java");
+        assertThat(f.get(0).line()).isEqualTo(9);
+        assertThat(adapter.countTestFailures(List.of(report))).isZero();
+    }
+
+    @Test
     void enabledFollowsConfigAndGlob() {
         assertThat(adapter.enabled(cfg(true))).isTrue();
         assertThat(adapter.enabled(cfg(false))).isFalse();

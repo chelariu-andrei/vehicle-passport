@@ -100,9 +100,11 @@ public class ArchUnitAdapter implements AnalyzerPort {
             if (line.isEmpty() || STACK_LINE.matcher(raw).find()) {
                 continue;
             }
-            if (line.startsWith(MARKER)) {
-                Matcher m = RULE.matcher(line);
-                rule = m.find() ? m.group(1) : line;
+            int marker = line.indexOf(MARKER);
+            if (marker >= 0) {
+                String header = line.substring(marker);
+                Matcher m = RULE.matcher(header);
+                rule = m.find() ? m.group(1) : header;
                 continue;
             }
             if (rule == null) {
