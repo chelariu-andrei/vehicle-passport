@@ -61,4 +61,47 @@ class CiArgsTest {
         assertThatThrownBy(() -> CiArgs.parse(new String[] {"--head", "h", "--mode", "push"}))
             .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void missingMode_rejected() {
+        assertThatThrownBy(() -> CiArgs.parse(new String[] {"--head", "h", "--out", "o"}))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("--mode");
+    }
+
+    @Test
+    void badModeValue_rejected() {
+        assertThatThrownBy(() -> CiArgs.parse(new String[] {"--head", "h", "--out", "o", "--mode", "pull-request"}))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("--mode");
+    }
+
+    @Test
+    void duplicateFlag_rejected() {
+        assertThatThrownBy(() -> CiArgs.parse(new String[] {
+                "--head", "h", "--head", "h2", "--out", "o", "--mode", "push"}))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Duplicate argument --head");
+        assertThatThrownBy(() -> CiArgs.parse(new String[] {
+                "--head", "h", "--out", "o", "--mode", "push", "--fork", "--fork"}))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Duplicate argument --fork");
+    }
+
+    @Test
+    void flagFollowedByFlag_missingValue() {
+        assertThatThrownBy(() -> CiArgs.parse(new String[] {"--head", "--out", "o", "--mode", "push"}))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Missing value for --head");
+    }
+
+    @Test
+    void missingValueAtEnd_rejected() {
+        assertThatThrownBy(() -> CiArgs.parse(new String[] {"--head", "h", "--out", "o", "--mode"}))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Missing value for --mode");
+        assertThatThrownBy(() -> CiArgs.parse(new String[] {"--head", "", "--out", "o", "--mode", "push"}))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("--head");
+    }
 }

@@ -21,13 +21,14 @@ public record CiArgs(
         PUSH
     }
 
-    public static CiArgs parse(String[] argv) throws IllegalArgumentException {
+    public static CiArgs parse(String[] argv) {
         Path head = null;
         Path base = null;
         Path configFrom = null;
         Path out = null;
         Path diff = null;
-        Mode mode = Mode.PUSH;
+        Mode mode = null;
+        java.util.Set<String> seen = new java.util.HashSet<>();
         boolean fork = false;
         boolean bootstrap = false;
         boolean annotations = false;
@@ -35,15 +36,21 @@ public record CiArgs(
         String baseSha = "";
         for (int i = 0; i < argv.length; i++) {
             String flag = argv[i];
+            if (flag.startsWith("--") && !seen.add(flag)) {
+                throw new IllegalArgumentException("Duplicate argument " + flag);
+            }
             switch (flag) {
                 case "--fork" -> fork = true;
                 case "--bootstrap" -> bootstrap = true;
                 case "--github-annotations" -> annotations = true;
                 case "--head", "--base", "--config-from", "--mode", "--out", "--diff", "--head-sha", "--base-sha" -> {
-                    if (i + 1 >= argv.length) {
+                    if (i + 1 >= argv.length || argv[i + 1].startsWith("--")) {
                         throw new IllegalArgumentException("Missing value for " + flag);
                     }
                     String value = argv[++i];
+                    if (value.isBlank()) {
+                        throw new IllegalArgumentException("Empty value for " + flag);
+                    }
                     switch (flag) {
                         case "--head" -> head = Path.of(value);
                         case "--base" -> base = Path.of(value);
@@ -63,6 +70,9 @@ public record CiArgs(
         }
         if (out == null) {
             throw new IllegalArgumentException("--out is required");
+        }
+        if (mode == null) {
+            throw new IllegalArgumentException("--mode is required (pull_request|push)");
         }
         if (mode == Mode.PULL_REQUEST) {
             if (base == null) {

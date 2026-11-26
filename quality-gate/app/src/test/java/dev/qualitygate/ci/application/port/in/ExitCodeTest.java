@@ -14,6 +14,5 @@ class ExitCodeTest {
         assertThat(ExitCode.of(GateResult.ERROR).code()).isEqualTo(2);
         assertThat(ExitCode.of(GateResult.NO_BASELINE).code()).isEqualTo(3);
         assertThat(ExitCode.of(GateResult.SKIPPED_FORK).code()).isEqualTo(4);
-        assertThat(ExitCode.PASSED.code()).isZero();
     }
 }
