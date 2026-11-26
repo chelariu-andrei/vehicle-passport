@@ -50,6 +50,15 @@ class FileGateOutputTest {
             }
 
             @Override
+            public String renderDiagram(dev.qualitygate.shared.kernel.GateSummary summary,
+                                        List<dev.qualitygate.shared.kernel.Finding> findings,
+                                        List<dev.qualitygate.shared.kernel.Finding> fixed, List<String> errors,
+                                        String diagramNote) {
+                return new dev.qualitygate.github.domain.service.PipelineDiagram()
+                        .render(summary, findings, fixed, errors, diagramNote);
+            }
+
+            @Override
             public java.util.Map<String, Object> sarif(List<dev.qualitygate.shared.kernel.Finding> findings,
                                                        dev.qualitygate.shared.kernel.GateSummary summary) {
                 return sarif.export(findings, summary);

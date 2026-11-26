@@ -15,4 +15,8 @@ public interface RenderCheckUseCase {
      */
     CheckRendering render(GateSummary summary, List<Finding> findings, List<Finding> fixed,
                           boolean configChangedInPr, List<String> errors, String footerNote);
+
+    /** Markdown with the run's Mermaid pipeline diagram and the top new findings, for the job summary. */
+    String renderDiagram(GateSummary summary, List<Finding> findings, List<Finding> fixed, List<String> errors,
+                         String diagramNote);
 }

@@ -31,6 +31,12 @@ public class ReportFeatureAdapter implements ReportRenderPort {
     }
 
     @Override
+    public String renderDiagram(GateSummary summary, List<Finding> findings, List<Finding> fixed,
+                                List<String> errors, String diagramNote) {
+        return check.renderDiagram(summary, findings, fixed, errors, diagramNote);
+    }
+
+    @Override
     public Map<String, Object> sarif(List<Finding> findings, GateSummary summary) {
         return sarif.export(findings, summary);
     }

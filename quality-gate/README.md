@@ -59,6 +59,31 @@ report note `bootstrap: analyzer built from PR head` exist but are currently unu
 - Artifact **`quality-gate-report`** (14 days): `report.json`, `report.sarif`, `summary.md`, logs. Findings are never
   dropped from artifacts. The SARIF file can be loaded into any SARIF viewer.
 
+### What the gate measures (and what it does not)
+
+The gate scores a category only when an analyzer for it is enabled. The rest are shown as `not measured` in the
+report, never as 100.
+
+| Category | Measured today | By | Status |
+|----------|----------------|----|--------|
+| `CODE_STYLE` | yes | Checkstyle, PMD, SpotBugs (style rules) | slice 1 |
+| `BUG` | yes | PMD, SpotBugs | slice 1 |
+| `SECURITY` | yes | SpotBugs + FindSecBugs, PMD | slice 1 |
+| `ARCHITECTURE` | yes | ArchUnit (the repo's own `ArchitectureTest`) | slice 1 |
+| `FORMATTING` | no | planned: google-java-format check | slice 2 |
+| `TESTING` | no | planned: JaCoCo (untested methods), PIT (surviving mutants) | slice 2 |
+| `DEPENDENCY` | no | planned: known CVEs of the resolved dependency tree | slice 2 |
+| `CONTRACT` | no | planned: breaking changes in `contracts/openapi.yaml` | slice 2 |
+
+Things that are easy to assume and are **not** true:
+
+- **The gate does not run or gate your tests.** Surefire runs only so that ArchUnit results can be read. Failing unit
+  or integration tests are tolerated (`-Dmaven.test.failure.ignore=true`) and do not change the gate. Run them in your
+  normal CI job.
+- **No coverage and no mutation testing yet.** `TESTING` stays `not measured` until the slice 2 analyzers are enabled.
+- **No SonarQube.** There is no Sonar integration. A Sonar import is a deferred item of slice 2, see
+  `docs/superpowers/plans/2026-11-26-quality-gate-slice2.md`.
+
 ### Threat model / known limitations
 
 **A deliberately malicious pull request CAN make the gate pass.** The PR's own Maven build (tests, plugins, build

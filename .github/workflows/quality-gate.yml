@@ -296,12 +296,38 @@ jobs:
           if-no-files-found: warn
           overwrite: true
 
+      - name: Stage the pipeline diagram
+        if: always() && steps.relevance.outputs.run == 'true'
+        env:
+          SRC: ${{ steps.detect.outputs.src }}
+        run: |
+          # The static Archify diagram comes from the same trusted source tree as the analyzer (base, or this
+          # commit on push). Absent in a base that predates it: the artifact step then finds nothing and warns.
+          mkdir -p "$RUNNER_TEMP/qg-diagram"
+          if [ -f "$SRC/quality-gate/docs/pipeline.html" ]; then
+            install -m 0644 "$SRC/quality-gate/docs/pipeline.html" "$RUNNER_TEMP/qg-diagram/pipeline.html"
+          fi
+
+      - name: Upload pipeline diagram
+        if: always() && steps.relevance.outputs.run == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: quality-gate-diagram
+          path: ${{ runner.temp }}/qg-diagram
+          retention-days: 14
+          if-no-files-found: ignore
+          overwrite: true
+
       - name: Job summary
         if: always() && steps.relevance.outputs.run == 'true'
         run: |
-          if [ -f "$RUNNER_TEMP/qg-report/summary.md" ]; then
-            cat "$RUNNER_TEMP/qg-report/summary.md" >> "$GITHUB_STEP_SUMMARY"
-          fi
+          # Run-specific Mermaid diagram and top findings first, then the category table of the Check run.
+          for f in diagram.md summary.md; do
+            if [ -f "$RUNNER_TEMP/qg-report/$f" ]; then
+              cat "$RUNNER_TEMP/qg-report/$f" >> "$GITHUB_STEP_SUMMARY"
+              printf '\n' >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
 
       - name: Publish Check run
         if: >-

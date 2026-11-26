@@ -209,7 +209,7 @@ if [ -f "$wf" ]; then
     assert_eq "exit code read from the rc file, not a step output" 0 "$(grep -c 'RC: \${{ steps.qg.outputs.rc' "$wf")"
     assert_eq "publish and apply read the rc file" 2 "$(grep -c 'cat "\$RUNNER_TEMP/qg-rc"' "$wf")"
     assert_eq "publish passes the exit code" 1 "$(grep -c 'post-check-run.sh" .* "\$rc"' "$wf")"
-    assert_eq "artifact re-upload overwrites" 1 "$(grep -c 'overwrite: true' "$wf")"
+    assert_eq "artifact re-upload overwrites (report and diagram)" 2 "$(grep -c 'overwrite: true' "$wf")"
 else
     bad "workflow file missing"
 fi

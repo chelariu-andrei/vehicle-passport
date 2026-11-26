@@ -94,6 +94,9 @@ public class FileGateOutput implements GateOutputPort {
         this.json = new ObjectMapper().registerModule(scrub).writer(printer);
     }
 
+    private static final String DIAGRAM_NOTE = "Interactive diagram of the whole pipeline: artifact "
+            + "`quality-gate-diagram` (open `pipeline.html`).";
+
     @Override
     public void write(CiGateReport report, CiArgs args) {
         GateSummary summary = report.summary();
@@ -121,6 +124,8 @@ public class FileGateOutput implements GateOutputPort {
             Path logs = Files.createDirectories(out.resolve("logs"));
 
             writeText(out.resolve("summary.md"), check.summary());
+            writeText(out.resolve("diagram.md"), SafeText.scrub(render.renderDiagram(summary, report.findings(),
+                    report.fixed(), report.errors(), DIAGRAM_NOTE)));
             writeJson(out.resolve("report.json"), reportJson(report));
             writeJson(out.resolve("report.sarif"), render.sarif(report.findings(), summary));
             if (!report.errors().isEmpty()) {
