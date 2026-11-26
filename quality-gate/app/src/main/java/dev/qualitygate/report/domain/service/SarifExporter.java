@@ -3,7 +3,9 @@ package dev.qualitygate.report.domain.service;
 import dev.qualitygate.shared.kernel.Finding;
 import dev.qualitygate.shared.kernel.GateSummary;
 import dev.qualitygate.shared.kernel.RawFinding;
+import dev.qualitygate.shared.kernel.SafeText;
 import dev.qualitygate.shared.kernel.Severity;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -37,7 +39,8 @@ public class SarifExporter {
         driver.put("name", "Quality Gate");
         driver.put("rules", rules);
         Map<String, Object> run = new LinkedHashMap<>();
-        run.put("tool", Map.of("driver", driver));
+        run.put("tool", obj("driver", driver));
+        run.put("originalUriBaseIds", obj("%SRCROOT%", obj("description", obj("text", "Repository root"))));
         run.put("results", results);
         Map<String, Object> props = new LinkedHashMap<>();
         props.put("gate", summary.gate().name());
@@ -57,7 +60,7 @@ public class SarifExporter {
         if (raw.ruleUrl() != null && !raw.ruleUrl().isBlank()) {
             rule.put("helpUri", raw.ruleUrl());
         }
-        rule.put("defaultConfiguration", Map.of("level", level(raw.severity())));
+        rule.put("defaultConfiguration", obj("level", level(raw.severity())));
         return rule;
     }
 
@@ -67,10 +70,10 @@ public class SarifExporter {
         r.put("ruleId", ruleId);
         r.put("ruleIndex", ruleIndex);
         r.put("level", level(raw.severity()));
-        r.put("message", Map.of("text", raw.message() == null ? "" : raw.message()));
-        if (raw.file() != null) {
+        r.put("message", obj("text", raw.message() == null ? "" : SafeText.scrub(raw.message())));
+        if (SafeText.isRepoRelativePath(raw.file())) {
             Map<String, Object> physical = new LinkedHashMap<>();
-            physical.put("artifactLocation", Map.of("uri", raw.file(), "uriBaseId", "%SRCROOT%"));
+            physical.put("artifactLocation", obj("uri", encodeUri(raw.file()), "uriBaseId", "%SRCROOT%"));
             if (raw.line() != null && raw.line() >= 1) {
                 Map<String, Object> region = new LinkedHashMap<>();
                 region.put("startLine", raw.line());
@@ -79,9 +82,9 @@ public class SarifExporter {
                 }
                 physical.put("region", region);
             }
-            r.put("locations", List.of(Map.of("physicalLocation", physical)));
+            r.put("locations", List.of(obj("physicalLocation", physical)));
         }
-        r.put("partialFingerprints", Map.of(FINGERPRINT_KEY, f.fingerprint()));
+        r.put("partialFingerprints", obj(FINGERPRINT_KEY, f.fingerprint()));
         Map<String, Object> props = new LinkedHashMap<>();
         props.put("status", f.status().name());
         props.put("category", raw.category().name());
@@ -89,6 +92,31 @@ public class SarifExporter {
         props.put("gating", f.gating());
         r.put("properties", props);
         return r;
+    }
+
+    /** Insertion-ordered map of alternating key/value arguments: deterministic JSON. */
+    static Map<String, Object> obj(Object... kv) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        for (int i = 0; i < kv.length; i += 2) {
+            m.put((String) kv[i], kv[i + 1]);
+        }
+        return m;
+    }
+
+    /** RFC 3986 percent-encoding of a repo-relative path: unreserved characters and / stay, the rest is UTF-8. */
+    static String encodeUri(String path) {
+        StringBuilder sb = new StringBuilder();
+        for (byte b : SafeText.scrub(path).replace('\\', '/').getBytes(StandardCharsets.UTF_8)) {
+            int c = b & 0xFF;
+            if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')
+                    || c == '-' || c == '.' || c == '_' || c == '~' || c == '/') {
+                sb.append((char) c);
+            } else {
+                sb.append('%').append(Character.toUpperCase(Character.forDigit(c >> 4, 16)))
+                        .append(Character.toUpperCase(Character.forDigit(c & 0xF, 16)));
+            }
+        }
+        return sb.toString();
     }
 
     private static String level(Severity s) {

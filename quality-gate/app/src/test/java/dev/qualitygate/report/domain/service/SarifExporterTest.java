@@ -34,4 +34,25 @@ class SarifExporterTest {
         Map<String, Object> driver = (Map<String, Object>) ((Map<String, Object>) run.get("tool")).get("driver");
         assertThat((List<?>) driver.get("rules")).hasSize(3);
     }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void uriPercentEncoded_srcrootDeclared_unsafePathHasNoLocation() {
+        var spaced = CheckFixtures.finding("u", dev.qualitygate.shared.kernel.Category.BUG,
+                dev.qualitygate.shared.kernel.Severity.MAJOR, "src/my dir/\u00e9 100%.java", 3, "m",
+                dev.qualitygate.shared.kernel.BaselineStatus.NEW, true, false);
+        var abs = CheckFixtures.finding("v", dev.qualitygate.shared.kernel.Category.BUG,
+                dev.qualitygate.shared.kernel.Severity.MAJOR, "/etc/passwd", 3, "m",
+                dev.qualitygate.shared.kernel.BaselineStatus.NEW, true, false);
+        Map<String, Object> sarif = new SarifExporter().export(List.of(spaced, abs),
+                CheckFixtures.summary(GateResult.FAILED));
+        Map<String, Object> run = ((List<Map<String, Object>>) sarif.get("runs")).get(0);
+        List<Map<String, Object>> results = (List<Map<String, Object>>) run.get("results");
+        Map<String, Object> phys = (Map<String, Object>) ((Map<String, Object>) ((List<?>) results.get(0)
+                .get("locations")).get(0)).get("physicalLocation");
+        assertThat(((Map<String, Object>) phys.get("artifactLocation")).get("uri"))
+                .isEqualTo("src/my%20dir/%C3%A9%20100%25.java");
+        assertThat(results.get(1)).doesNotContainKey("locations");
+        assertThat((Map<String, Object>) run.get("originalUriBaseIds")).containsKey("%SRCROOT%");
+    }
 }

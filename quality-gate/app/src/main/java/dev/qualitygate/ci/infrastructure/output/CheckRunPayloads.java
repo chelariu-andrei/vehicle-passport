@@ -26,7 +26,10 @@ public final class CheckRunPayloads {
         create.put("name", CHECK_NAME);
         create.put("head_sha", headSha);
         create.put("status", "in_progress");
-        create.put("output", Map.of("title", r.title(), "summary", "Quality Gate (CI) is running."));
+        Map<String, Object> createOut = new LinkedHashMap<>();
+        createOut.put("title", r.title());
+        createOut.put("summary", "Quality Gate (CI) is running.");
+        create.put("output", createOut);
         files.put("create.json", create);
 
         List<CheckAnnotation> all = r.annotations();

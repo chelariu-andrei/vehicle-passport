@@ -2,6 +2,7 @@ package dev.qualitygate.ci.infrastructure.output;
 
 import dev.qualitygate.shared.kernel.BaselineStatus;
 import dev.qualitygate.shared.kernel.Finding;
+import dev.qualitygate.shared.kernel.SafeText;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -15,6 +16,7 @@ public final class WorkflowCommands {
     public static final int MAX_ERRORS = 10;
     public static final int MAX_WARNINGS = 10;
     private static final int MAX_MESSAGE = 1000;
+    // Note: the existing line/endLine/file handling below only ever sees repo-relative paths.
 
     private WorkflowCommands() {
     }
@@ -26,7 +28,7 @@ public final class WorkflowCommands {
                 .thenComparing(f -> f.raw().file() == null ? "" : f.raw().file())
                 .thenComparing(f -> f.raw().line() == null ? 0 : f.raw().line());
         List<Finding> news = findings.stream()
-                .filter(f -> f.status() == BaselineStatus.NEW && f.raw().file() != null)
+                .filter(f -> f.status() == BaselineStatus.NEW && SafeText.isRepoRelativePath(f.raw().file()))
                 .sorted(order).toList();
         List<String> errors = new ArrayList<>();
         List<String> warnings = new ArrayList<>();
@@ -50,11 +52,8 @@ public final class WorkflowCommands {
                 sb.append(",endLine=").append(f.raw().endLine());
             }
         }
-        sb.append(",title=").append(escapeProperty(f.raw().tool() + "/" + f.raw().rule()));
-        String message = f.raw().message() == null ? "" : f.raw().message();
-        if (message.length() > MAX_MESSAGE) {
-            message = message.substring(0, MAX_MESSAGE);
-        }
+        sb.append(",title=").append(escapeProperty(SafeText.cut(f.raw().tool() + " " + f.raw().rule(), 255)));
+        String message = SafeText.cut(f.raw().message(), MAX_MESSAGE);
         return sb.append("::").append(escape(message)).toString();
     }
 
@@ -72,9 +71,10 @@ public final class WorkflowCommands {
         if (text == null) {
             return "";
         }
-        StringBuilder sb = new StringBuilder(text.length() + 8);
-        for (int i = 0; i < text.length(); i++) {
-            char c = text.charAt(i);
+        String safe = SafeText.scrub(text);
+        StringBuilder sb = new StringBuilder(safe.length() + 8);
+        for (int i = 0; i < safe.length(); i++) {
+            char c = safe.charAt(i);
             switch (c) {
                 case '%' -> sb.append("%25");
                 case '\r' -> sb.append("%0D");

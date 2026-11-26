@@ -1,0 +1,145 @@
+{
+  "$schema" : "https://json.schemastore.org/sarif-2.1.0.json",
+  "version" : "2.1.0",
+  "runs" : [
+    {
+      "tool" : {
+        "driver" : {
+          "name" : "Quality Gate",
+          "rules" : [
+            {
+              "id" : "spotbugs/RULE_f1",
+              "name" : "RULE_f1",
+              "helpUri" : "https://rules/f1",
+              "defaultConfiguration" : {
+                "level" : "error"
+              }
+            },
+            {
+              "id" : "spotbugs/RULE_f2",
+              "name" : "RULE_f2",
+              "helpUri" : "https://rules/f2",
+              "defaultConfiguration" : {
+                "level" : "note"
+              }
+            },
+            {
+              "id" : "spotbugs/RULE_f3",
+              "name" : "RULE_f3",
+              "helpUri" : "https://rules/f3",
+              "defaultConfiguration" : {
+                "level" : "warning"
+              }
+            }
+          ]
+        }
+      },
+      "originalUriBaseIds" : {
+        "%SRCROOT%" : {
+          "description" : {
+            "text" : "Repository root"
+          }
+        }
+      },
+      "results" : [
+        {
+          "ruleId" : "spotbugs/RULE_f1",
+          "ruleIndex" : 0,
+          "level" : "error",
+          "message" : {
+            "text" : "bad bug"
+          },
+          "locations" : [
+            {
+              "physicalLocation" : {
+                "artifactLocation" : {
+                  "uri" : "src/A.java",
+                  "uriBaseId" : "%SRCROOT%"
+                },
+                "region" : {
+                  "startLine" : 10,
+                  "endLine" : 10
+                }
+              }
+            }
+          ],
+          "partialFingerprints" : {
+            "qualityGate/v1" : "f1"
+          },
+          "properties" : {
+            "status" : "NEW",
+            "category" : "BUG",
+            "severity" : "CRITICAL",
+            "gating" : true
+          }
+        },
+        {
+          "ruleId" : "spotbugs/RULE_f2",
+          "ruleIndex" : 1,
+          "level" : "note",
+          "message" : {
+            "text" : "meh"
+          },
+          "locations" : [
+            {
+              "physicalLocation" : {
+                "artifactLocation" : {
+                  "uri" : "src/B.java",
+                  "uriBaseId" : "%SRCROOT%"
+                },
+                "region" : {
+                  "startLine" : 5,
+                  "endLine" : 5
+                }
+              }
+            }
+          ],
+          "partialFingerprints" : {
+            "qualityGate/v1" : "f2"
+          },
+          "properties" : {
+            "status" : "NEW",
+            "category" : "SECURITY",
+            "severity" : "MINOR",
+            "gating" : false
+          }
+        },
+        {
+          "ruleId" : "spotbugs/RULE_f3",
+          "ruleIndex" : 2,
+          "level" : "warning",
+          "message" : {
+            "text" : "old"
+          },
+          "locations" : [
+            {
+              "physicalLocation" : {
+                "artifactLocation" : {
+                  "uri" : "src/C.java",
+                  "uriBaseId" : "%SRCROOT%"
+                },
+                "region" : {
+                  "startLine" : 7,
+                  "endLine" : 7
+                }
+              }
+            }
+          ],
+          "partialFingerprints" : {
+            "qualityGate/v1" : "f3"
+          },
+          "properties" : {
+            "status" : "EXISTING",
+            "category" : "BUG",
+            "severity" : "MAJOR",
+            "gating" : false
+          }
+        }
+      ],
+      "properties" : {
+        "gate" : "FAILED",
+        "headSha" : "head1"
+      }
+    }
+  ]
+}

@@ -28,6 +28,15 @@ public final class CheckFixtures {
                 false, null);
     }
 
+    public static Finding withRemediation(Finding f, String remediation) {
+        return new Finding(f.id(), f.fingerprint(), f.raw(), f.snippet(), f.snippetStartLine(), f.status(),
+                f.inDiff(), f.gating(), f.firstSeenSha(), f.firstSeenAt(), f.autoFixable(), remediation);
+    }
+
+    public static String astral(int count) {
+        return "😀".repeat(count);
+    }
+
     public static List<Finding> three() {
         return List.of(
                 finding("f1", Category.BUG, Severity.CRITICAL, "src/A.java", 10, "bad bug", BaselineStatus.NEW,

@@ -7,6 +7,7 @@ import dev.qualitygate.shared.kernel.CheckRendering;
 import dev.qualitygate.shared.kernel.Finding;
 import dev.qualitygate.shared.kernel.GateResult;
 import dev.qualitygate.shared.kernel.GateSummary;
+import dev.qualitygate.shared.kernel.SafeText;
 import dev.qualitygate.shared.kernel.Scores;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -17,12 +18,20 @@ import java.util.Map;
 /**
  * Check-run content per parent spec 9.1: gate line, new-finding counts, category table, overall score, baseline,
  * config note, errors, footer. Pure. Every PR-controlled string (baseline note, errors) is markdown/HTML-escaped so
- * it cannot break the table or inject links or markup.
+ * it cannot break the table or inject links, mentions or markup. Sizes are bounded (GitHub rejects a summary over
+ * 65535 characters) and every cut is code-point safe.
  */
 public class CheckRenderer {
 
     public static final int MAX_ANNOTATIONS = 500;
+    public static final int MAX_SUMMARY = 60000;
+    public static final int MAX_ERRORS_SHOWN = 20;
     static final int MAX_TEXT = 500;
+    static final int MAX_MESSAGE = 2000;
+    static final int MAX_HINT = 500;
+    static final int MAX_TITLE = 255;
+    static final String ZWSP = "​";
+    static final String TRUNCATED_NOTE = "\n\nSummary truncated; see report.json in the artifact.\n";
 
     private static final Comparator<Finding> ORDER = Comparator
             .comparing((Finding f) -> !f.gating())
@@ -33,7 +42,7 @@ public class CheckRenderer {
     public CheckRendering render(GateSummary summary, List<Finding> findings, List<Finding> fixed,
                                  boolean configChangedInPr, List<String> errors, String footerNote) {
         List<Finding> annotatable = findings.stream()
-                .filter(f -> f.status() == BaselineStatus.NEW && f.raw().file() != null)
+                .filter(f -> f.status() == BaselineStatus.NEW && SafeText.isRepoRelativePath(f.raw().file()))
                 .sorted(ORDER).toList();
         int total = annotatable.size();
         List<CheckAnnotation> annotations = new ArrayList<>();
@@ -43,34 +52,72 @@ public class CheckRenderer {
 
         StringBuilder md = new StringBuilder();
         String gate = summary.gate().name();
+        Scores scores = summary.scores();
         md.append("**Quality Gate: ").append(gate).append("**\n\n");
-        List<Finding> news = findings.stream().filter(f -> f.status() == BaselineStatus.NEW).toList();
-        long gating = news.stream().filter(Finding::gating).count();
-        long outside = news.stream().filter(f -> !f.inDiff()).count();
-        md.append(news.size()).append(" new findings (").append(gating).append(" gating, ").append(outside)
-                .append(" new outside diff)\n\n");
+        if (scores == null) {
+            md.append("Not evaluated: ").append(escape(reason(summary, errors))).append("\n\n");
+        } else {
+            List<Finding> news = findings.stream().filter(f -> f.status() == BaselineStatus.NEW).toList();
+            long gating = news.stream().filter(Finding::gating).count();
+            long outside = news.stream().filter(f -> !f.inDiff()).count();
+            md.append(news.size()).append(" new findings (").append(gating).append(" gating, ").append(outside)
+                    .append(" new outside diff)\n\n");
+        }
         if (total > MAX_ANNOTATIONS) {
             md.append("Showing ").append(MAX_ANNOTATIONS).append(" of ").append(total).append(" annotations\n\n");
         }
-        Scores scores = summary.scores();
         if (scores != null) {
             table(md, scores, findings, fixed);
             md.append("**Overall score: ").append(scores.overall()).append("**\n\n");
         }
-        md.append("Baseline: ").append(escape(summary.baseSha())).append(" (").append(escape(summary.baseNote()))
-                .append(")\n\n");
+        baseline(md, summary, scores != null);
         if (configChangedInPr) {
             md.append("Config changes in this PR apply after merge.\n\n");
         }
         if (!errors.isEmpty()) {
             md.append("**Errors**\n\n");
-            for (String e : errors) {
+            for (String e : errors.subList(0, Math.min(errors.size(), MAX_ERRORS_SHOWN))) {
                 md.append("- ").append(escape(e)).append('\n');
+            }
+            if (errors.size() > MAX_ERRORS_SHOWN) {
+                md.append("- …and ").append(errors.size() - MAX_ERRORS_SHOWN).append(" more\n");
             }
             md.append('\n');
         }
         md.append(footerNote).append('\n');
-        return new CheckRendering("Quality Gate: " + gate, md.toString(), conclusion(summary.gate()), annotations);
+
+        String text = SafeText.scrub(md.toString());
+        if (text.length() > MAX_SUMMARY) {
+            text = SafeText.cut(text, MAX_SUMMARY - TRUNCATED_NOTE.length()) + TRUNCATED_NOTE;
+        }
+        return new CheckRendering(SafeText.cut("Quality Gate: " + gate, MAX_TITLE), text,
+                conclusion(summary.gate()), annotations);
+    }
+
+    private static String reason(GateSummary summary, List<String> errors) {
+        if (!errors.isEmpty()) {
+            return errors.get(0);
+        }
+        if (summary.baseNote() != null && !summary.baseNote().isBlank()) {
+            return summary.baseNote();
+        }
+        return "no result for " + summary.gate().name();
+    }
+
+    private static void baseline(StringBuilder md, GateSummary summary, boolean evaluated) {
+        boolean hasSha = summary.baseSha() != null && !summary.baseSha().isBlank();
+        boolean hasNote = summary.baseNote() != null && !summary.baseNote().isBlank();
+        if (!hasSha && !(hasNote && evaluated)) {
+            return;
+        }
+        md.append("Baseline: ");
+        if (hasSha) {
+            md.append(escape(summary.baseSha()));
+        }
+        if (hasNote) {
+            md.append(hasSha ? " (" : "").append(escape(summary.baseNote())).append(hasSha ? ")" : "");
+        }
+        md.append("\n\n");
     }
 
     static String conclusion(GateResult gate) {
@@ -97,15 +144,17 @@ public class CheckRenderer {
         for (Finding f : fixed) {
             counts.computeIfAbsent(f.raw().category(), k -> new int[4])[2]++;
         }
-        md.append("| Category | New | Existing | Fixed | Status |\n|---|---|---|---|---|\n");
+        md.append("| Category | New | Existing | Fixed | Status | Score |\n|---|---|---|---|---|---|\n");
         for (Category cat : Category.values()) {
             if (!scores.measured().contains(cat)) {
-                md.append("| ").append(cat).append(" | - | - | - | not measured |\n");
+                md.append("| ").append(cat).append(" | - | - | - | not measured | not measured |\n");
                 continue;
             }
             int[] c = counts.getOrDefault(cat, new int[4]);
+            Integer score = scores.byCategory().get(cat);
             md.append("| ").append(cat).append(" | ").append(c[0]).append(" | ").append(c[1]).append(" | ")
-                    .append(c[2]).append(" | ").append(c[3] > 0 ? "FAIL" : "PASS").append(" |\n");
+                    .append(c[2]).append(" | ").append(c[3] > 0 ? "FAIL" : "PASS").append(" | ")
+                    .append(score == null ? "-" : score.toString()).append(" |\n");
         }
         md.append('\n');
     }
@@ -113,21 +162,24 @@ public class CheckRenderer {
     private static CheckAnnotation annotation(Finding f) {
         int line = f.raw().line() == null || f.raw().line() < 1 ? 1 : f.raw().line();
         int end = f.raw().endLine() == null || f.raw().endLine() < line ? line : f.raw().endLine();
-        String title = cut(f.raw().tool() + "/" + f.raw().rule(), 255);
-        String message = cut(f.raw().message() == null ? "" : f.raw().message(), 2000);
-        return new CheckAnnotation(f.raw().file(), line, end, f.gating() ? "failure" : "warning", title, message);
+        String title = SafeText.cut(f.raw().tool() + " " + f.raw().rule(), MAX_TITLE);
+        String hint = f.remediation() == null || f.remediation().isBlank() ? ""
+                : "\n\nHint: " + SafeText.cut(f.remediation(), MAX_HINT);
+        String message = SafeText.cut(f.raw().message() == null ? "" : f.raw().message(), MAX_MESSAGE - hint.length())
+                + hint;
+        return new CheckAnnotation(SafeText.scrub(f.raw().file()), line, end, f.gating() ? "failure" : "warning",
+                title, message);
     }
 
-    private static String cut(String s, int max) {
-        return s.length() <= max ? s : s.substring(0, max);
-    }
-
-    /** Escapes markdown-significant and HTML characters and flattens line breaks. */
+    /**
+     * Escapes markdown-significant and HTML characters, flattens line breaks and defuses mentions ({@code @user}),
+     * issue references ({@code #12}) and autolinks ({@code http://}, {@code www.}) with a zero-width space.
+     */
     static String escape(String text) {
         if (text == null) {
             return "";
         }
-        String t = cut(text, MAX_TEXT);
+        String t = SafeText.cut(text, MAX_TEXT);
         StringBuilder sb = new StringBuilder(t.length() + 8);
         for (int i = 0; i < t.length(); i++) {
             char c = t.charAt(i);
@@ -135,10 +187,11 @@ public class CheckRenderer {
                 case '<' -> sb.append("&lt;");
                 case '>' -> sb.append("&gt;");
                 case '&' -> sb.append("&amp;");
+                case '@', '#' -> sb.append(c).append(ZWSP);
                 case '\\', '`', '*', '_', '|', '[', ']', '~' -> sb.append('\\').append(c);
                 default -> sb.append(Character.isISOControl(c) ? ' ' : c);
             }
         }
-        return sb.toString();
+        return sb.toString().replace("://", ZWSP + "://").replace("www.", "www" + ZWSP + ".");
     }
 }

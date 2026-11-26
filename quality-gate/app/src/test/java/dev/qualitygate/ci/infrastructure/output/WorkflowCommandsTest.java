@@ -60,4 +60,21 @@ class WorkflowCommandsTest {
         assertThat(lines.get(0)).contains("file=e0.java");
         assertThat(lines).noneMatch(l -> l.contains("old.java"));
     }
+
+    @Test
+    void unsafePaths_neverAnnotated_andMessageCutMidPairStaysValid() {
+        List<Finding> fs = new ArrayList<>();
+        for (String p : new String[] {null, "", "/etc/x", "C:\\x", "../x"}) {
+            fs.add(CheckFixtures.finding("p" + fs.size(), Category.BUG, Severity.MAJOR, p, 1, "m",
+                    BaselineStatus.NEW, true, true));
+        }
+        assertThat(WorkflowCommands.annotations(fs, true)).isEmpty();
+
+        Finding f = CheckFixtures.finding("s", Category.BUG, Severity.MAJOR, "a.java", 1,
+                "a" + CheckFixtures.astral(600), BaselineStatus.NEW, true, true);
+        String line = WorkflowCommands.annotations(List.of(f), true).get(0);
+        assertThat(new String(line.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                java.nio.charset.StandardCharsets.UTF_8)).isEqualTo(line);
+        assertThat(line).contains("title=spotbugs RULE_s::");
+    }
 }
