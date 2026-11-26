@@ -2,6 +2,7 @@ package dev.qualitygate.shared.config;
 
 import io.smallrye.config.ConfigMapping;
 import io.smallrye.config.WithDefault;
+import io.smallrye.config.WithName;
 import java.time.Duration;
 import java.util.Optional;
 
@@ -40,4 +41,12 @@ public interface QgConfig {
 
     @WithDefault("http://127.0.0.1:8787")
     String publicDashboardUrl();
+
+    /** False under the {@code ci} profile, which has no datasource (read by DatabaseInitializer). */
+    @WithName("database.enabled")
+    @WithDefault("true")
+    boolean databaseEnabled();
+
+    /** {@code local} runs Maven as a local process (ci profile, inside the runner container); unset elsewhere. */
+    Optional<String> mavenRunner();
 }

@@ -1,7 +1,7 @@
 package dev.qualitygate.finding.application.service;
 
 import dev.qualitygate.finding.application.port.in.EvaluateFindingsUseCase;
-import dev.qualitygate.finding.domain.model.Evaluation;
+import dev.qualitygate.shared.kernel.Evaluation;
 import dev.qualitygate.finding.domain.service.BaselineDiff;
 import dev.qualitygate.finding.domain.service.DiffScope;
 import dev.qualitygate.finding.domain.service.Gate;

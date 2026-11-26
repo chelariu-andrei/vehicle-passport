@@ -1,6 +1,6 @@
 package dev.qualitygate.finding.application.port.in;
 
-import dev.qualitygate.finding.domain.model.Evaluation;
+import dev.qualitygate.shared.kernel.Evaluation;
 import dev.qualitygate.shared.kernel.Category;
 import dev.qualitygate.shared.kernel.Finding;
 import dev.qualitygate.shared.kernel.PrDiff;

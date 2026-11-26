@@ -11,4 +11,7 @@ public interface AnalyzeCheckoutUseCase {
      * persistence. Writes only below {@code <checkout>/.qg/} (plus whatever Maven writes to {@code target/}).
      */
     CheckoutAnalysis analyze(Path checkout, QualityConfig cfg);
+
+    /** Version of the pinned toolset ({@code toolset.version}) analyses run with. */
+    String toolsetVersion();
 }

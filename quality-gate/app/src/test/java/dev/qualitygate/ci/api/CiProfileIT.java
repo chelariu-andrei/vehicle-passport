@@ -3,10 +3,15 @@ package dev.qualitygate.ci.api;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.qualitygate.analysis.application.port.out.MavenRunnerPort;
+import dev.qualitygate.analysis.infrastructure.process.LocalProcessMavenRunner;
+import dev.qualitygate.ci.application.port.in.RunCiGateUseCase;
+import dev.qualitygate.ci.application.service.CiGateService;
 import io.quarkus.scheduler.Scheduler;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
+import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 import java.io.IOException;
 import java.net.ConnectException;
@@ -46,6 +51,12 @@ class CiProfileIT {
 
     @Inject
     Scheduler scheduler;
+
+    @Inject
+    Instance<MavenRunnerPort> mavenRunner;
+
+    @Inject
+    Instance<RunCiGateUseCase> ciGate;
 
     private static int freePort() {
         try (var s = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
@@ -88,5 +99,13 @@ class CiProfileIT {
     @Test
     void schedulerNotRunning() {
         assertThat(scheduler.isRunning()).isFalse();
+    }
+
+    @Test
+    void localMavenRunnerAndCiGateResolve() {
+        assertThat(mavenRunner.isResolvable()).isTrue();
+        assertThat(mavenRunner.get()).isInstanceOf(LocalProcessMavenRunner.class);
+        assertThat(ciGate.isResolvable()).isTrue();
+        assertThat(ciGate.get()).isInstanceOf(CiGateService.class);
     }
 }

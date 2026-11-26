@@ -141,6 +141,11 @@ public class CheckoutAnalysisService implements AnalyzeCheckoutUseCase {
                 Math.max(1.0, nonBlankLines / 1000.0));
     }
 
+    @Override
+    public String toolsetVersion() {
+        return toolsetPort.toolset().version();
+    }
+
     private static void writeSettings(Path root, String xml) throws IOException {
         Path dir = root.resolve(QG_DIR);
         if (Files.isSymbolicLink(dir)) {

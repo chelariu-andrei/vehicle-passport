@@ -2,7 +2,7 @@ package dev.qualitygate.finding.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import dev.qualitygate.finding.domain.model.Evaluation;
+import dev.qualitygate.shared.kernel.Evaluation;
 import dev.qualitygate.shared.kernel.BaselineStatus;
 import dev.qualitygate.shared.kernel.Category;
 import dev.qualitygate.shared.kernel.ChangedFile;
