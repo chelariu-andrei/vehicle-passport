@@ -1,0 +1,275 @@
+name: quality-gate
+
+# Required check: "quality-gate / gate". There are deliberately NO `paths`/`paths-ignore` filters (a skipped required
+# check stays pending); relevance is computed in a step instead (quality-gate/ci/relevance.sh).
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-gate-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+env:
+  # Cap for the PR diff handed to the gate; over it the job fails closed (10 MiB).
+  QG_MAX_DIFF_BYTES: "10485760"
+
+jobs:
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Script tests
+        run: bash quality-gate/ci/test/ci-scripts-test.sh
+      - name: Install actionlint
+        env:
+          ACTIONLINT_VERSION: "1.7.12"
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/actionlint.tar.gz" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/actionlint"
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP/actionlint" actionlint
+      - name: actionlint
+        run: |
+          "$RUNNER_TEMP/actionlint/actionlint" -color .github/workflows/*.yml
+
+  gate:
+    name: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      checks: write # only the "Publish Check run" step receives a token (GH_TOKEN); nothing else is given one
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Merge base (pull_request)
+        id: base
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          mb=$(git merge-base "origin/$BASE_REF" HEAD || true)
+          if [ -z "$mb" ]; then
+            echo "::error::merge-base not found; fetch-depth must be 0"
+            exit 2
+          fi
+          echo "mb=$mb" >> "$GITHUB_OUTPUT"
+          git worktree add --detach ../base "$mb"
+
+      # The analyzer, presets, scripts and config come from the BASE commit, so a PR cannot change the gate that judges
+      # it. The PR that introduces quality-gate/ has no base copy: bootstrap, nothing is built, the run passes.
+      - name: Detect bootstrap
+        id: detect
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = pull_request ]; then
+            src=$(cd .. && pwd)/base
+          else
+            src=$PWD
+          fi
+          echo "src=$src" >> "$GITHUB_OUTPUT"
+          if [ ! -d "$src/quality-gate" ] || [ ! -f "$src/quality-gate/ci/lib.sh" ] || [ ! -f "$src/quality-gate/runner/Dockerfile" ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            msg="Quality Gate: bootstrap, no quality-gate/ in the base commit; nothing analyzed, check passes. Review this PR by hand."
+            echo "::notice::$msg"
+            echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Relevance
+        id: relevance
+        if: steps.detect.outputs.run == 'true'
+        env:
+          EVENT: ${{ github.event_name }}
+          SRC: ${{ steps.detect.outputs.src }}
+          MB: ${{ steps.base.outputs.mb }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = pull_request ]; then
+            relevant=$(bash "$SRC/quality-gate/ci/relevance.sh" "$MB" HEAD)
+          else
+            relevant=true
+          fi
+          echo "run=$relevant" >> "$GITHUB_OUTPUT"
+          if [ "$relevant" != true ]; then
+            msg="Quality Gate: no changes under server/**, quality-gate/**, .quality.yml or the gate workflow; nothing to analyze, check passes."
+            echo "::notice::$msg"
+            echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Plan (java, toolset, cache keys)
+        id: plan
+        if: steps.relevance.outputs.run == 'true'
+        env:
+          SRC: ${{ steps.detect.outputs.src }}
+        run: |
+          set -euo pipefail
+          # shellcheck source=quality-gate/ci/lib.sh
+          . "$SRC/quality-gate/ci/lib.sh"
+          pv=$(qg_java_version "$SRC")
+          java=$(runner_java_for "$pv") || { echo "::error::unsupported Java version '$pv' in the gate config"; exit 2; }
+          tv=$(qg_toolset_version "$SRC")
+          if [ -z "$tv" ]; then
+            echo "::error::toolset.version not found in $SRC/quality-gate"
+            exit 2
+          fi
+          trees=$(git -C "$SRC" rev-parse HEAD:quality-gate/runner HEAD:quality-gate/app HEAD:quality-gate/presets)
+          hash=$(printf '%s\n' "$trees" | sha256sum | cut -c1-16)
+          thash=$(sha256sum "$SRC/quality-gate/app/src/main/resources/toolset.properties" | cut -c1-16)
+          {
+            echo "java=$java"
+            echo "toolset=$tv"
+            echo "tag=qg-runner:$java-$tv"
+            echo "scope=qg-$java-$hash"
+            echo "m2key=qg-m2-$java-$thash"
+            echo "head_sha=$(git rev-parse HEAD)"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        if: steps.relevance.outputs.run == 'true'
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build runner image (from the base commit)
+        if: steps.relevance.outputs.run == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ steps.detect.outputs.src }}/quality-gate
+          file: ${{ steps.detect.outputs.src }}/quality-gate/runner/Dockerfile
+          target: ci
+          build-args: |
+            JAVA_VERSION=${{ steps.plan.outputs.java }}
+            TOOLSET_VERSION=${{ steps.plan.outputs.toolset }}
+          tags: ${{ steps.plan.outputs.tag }}
+          load: true
+          push: false
+          cache-from: type=gha,scope=${{ steps.plan.outputs.scope }}
+          cache-to: type=gha,mode=max,scope=${{ steps.plan.outputs.scope }}
+
+      # Pull requests only RESTORE the Maven cache; PR code could poison a saved one. It is saved by push runs on the
+      # default branch (last step).
+      - name: Restore Maven cache
+        if: steps.relevance.outputs.run == 'true'
+        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ${{ runner.temp }}/qg-m2
+          key: ${{ steps.plan.outputs.m2key }}-${{ github.run_id }}
+          restore-keys: |
+            ${{ steps.plan.outputs.m2key }}-
+
+      - name: Diff (merge-base..HEAD)
+        id: diff
+        if: steps.relevance.outputs.run == 'true' && github.event_name == 'pull_request'
+        env:
+          MB: ${{ steps.base.outputs.mb }}
+        run: |
+          set -euo pipefail
+          git diff -M --unified=0 --no-ext-diff --no-color --src-prefix=a/ --dst-prefix=b/ "$MB" HEAD > "$RUNNER_TEMP/diff.patch"
+          size=$(wc -c < "$RUNNER_TEMP/diff.patch")
+          if [ "$size" -gt "$QG_MAX_DIFF_BYTES" ]; then
+            echo "::error::diff is $size bytes, over the $QG_MAX_DIFF_BYTES cap; failing closed"
+            exit 2
+          fi
+
+      - name: Run Quality Gate
+        id: qg
+        if: steps.relevance.outputs.run == 'true'
+        env:
+          EVENT: ${{ github.event_name }}
+          IMAGE: ${{ steps.plan.outputs.tag }}
+          HEAD_SHA: ${{ steps.plan.outputs.head_sha }}
+          MB: ${{ steps.base.outputs.mb }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -uo pipefail
+          out=$RUNNER_TEMP/qg-out
+          m2=$RUNNER_TEMP/qg-m2
+          mkdir -p "$out" "$m2"
+          mounts=(-v "$PWD:/work/head" -v "$out:/out" -v "$m2:/cache/m2")
+          args=(--head-sha "$HEAD_SHA" --head /work/head --out /out --github-annotations)
+          if [ "$EVENT" = pull_request ]; then
+            mounts+=(-v "$(cd .. && pwd)/base:/work/base" -v "$RUNNER_TEMP/diff.patch:/work/pr.diff:ro")
+            args+=(--mode pull_request --base /work/base --base-sha "$MB" --diff /work/pr.diff)
+            # A blank head repo (deleted fork) counts as a fork.
+            if [ "$HEAD_REPO" != "$REPO" ]; then
+              args+=(--fork)
+            fi
+          else
+            args+=(--mode push)
+          fi
+          # No secrets in the environment, no Docker socket. QG_M2_REPO points at the mounted cache.
+          docker run --rm --user "$(id -u):$(id -g)" --memory 4g --cpus 2 --security-opt no-new-privileges \
+            -e QG_M2_REPO=/cache/m2 "${mounts[@]}" "$IMAGE" "${args[@]}"
+          rc=$?
+          echo "exit code $rc"
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Upload report
+        if: always() && steps.relevance.outputs.run == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: quality-gate-report
+          path: ${{ runner.temp }}/qg-out
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Job summary
+        if: always() && steps.relevance.outputs.run == 'true'
+        run: |
+          if [ -f "$RUNNER_TEMP/qg-out/summary.md" ]; then
+            cat "$RUNNER_TEMP/qg-out/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Publish Check run
+        if: >-
+          always() && steps.relevance.outputs.run == 'true' && github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SRC: ${{ steps.detect.outputs.src }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ steps.plan.outputs.head_sha }}
+        run: bash "$SRC/quality-gate/ci/post-check-run.sh" "$RUNNER_TEMP/qg-out/check" "$REPO" "$HEAD_SHA"
+
+      - name: Apply exit code
+        if: always() && steps.relevance.outputs.run == 'true'
+        env:
+          RC: ${{ steps.qg.outputs.rc }}
+        run: |
+          case "${RC:-}" in
+            0) echo "Quality Gate passed." ;;
+            1) echo "::error::Quality Gate failed: new gating findings (see the summary and annotations)."; exit 1 ;;
+            2) echo "::error::Quality Gate error: build, config or tool failure."; exit 1 ;;
+            3) echo "::notice::Quality Gate: no baseline for the merge-base; reported neutral, check passes." ;;
+            4) echo "::notice::Quality Gate: fork pull request skipped; check passes." ;;
+            *) echo "::error::Quality Gate did not complete (exit code '${RC:-none}')."; exit 1 ;;
+          esac
+
+      - name: Save Maven cache (default branch only)
+        if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch && steps.qg.outputs.rc == '0'
+        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ${{ runner.temp }}/qg-m2
+          key: ${{ steps.plan.outputs.m2key }}-${{ github.run_id }}

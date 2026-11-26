@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+# Plain-bash tests for quality-gate/ci/*.sh. Run: bash quality-gate/ci/test/ci-scripts-test.sh
+set -u
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+ci=$(cd "$here/.." && pwd)
+fails=0
+checks=0
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+ok() { checks=$((checks + 1)); }
+bad() { checks=$((checks + 1)); fails=$((fails + 1)); echo "FAIL: $1" >&2; }
+assert_eq() { # name expected actual
+    if [ "$2" = "$3" ]; then ok; else bad "$1: expected [$2] got [$3]"; fi
+}
+assert_contains() { # name needle haystack
+    case $3 in *"$2"*) ok ;; *) bad "$1: [$2] not in [$3]" ;; esac
+}
+
+# --- version mapping: same cases as RunnerImageTest (tagFor) -----------------------------------------------------
+# shellcheck source=quality-gate/ci/lib.sh
+. "$ci/lib.sh" 2>/dev/null || bad "lib.sh is missing"
+if declare -F runner_java_for >/dev/null; then
+    for pair in 7:none 8:21 11:21 17:21 21:21 22:25 25:25 26:none; do
+        v=${pair%%:*} want=${pair##*:}
+        got=$(runner_java_for "$v" 2>/dev/null) && rc=0 || rc=$?
+        if [ "$want" = none ]; then
+            assert_eq "runner_java_for $v fails" 1 "$([ "$rc" -ne 0 ] && echo 1 || echo 0)"
+        else
+            assert_eq "runner_java_for $v" "$want" "$got"
+        fi
+    done
+    got=$(runner_java_for abc 2>/dev/null) && rc=0 || rc=$?
+    assert_eq "runner_java_for non-numeric fails" 1 "$([ "$rc" -ne 0 ] && echo 1 || echo 0)"
+else
+    bad "runner_java_for is not defined"
+fi
+
+# --- java version detection from a checkout ----------------------------------------------------------------------
+if declare -F qg_java_version >/dev/null; then
+    mkdir -p "$tmp/c1" "$tmp/c2/server" "$tmp/c3"
+    printf 'quality:\n  java:\n    version: 22\n' > "$tmp/c1/.quality.yml"
+    printf '<project><properties><maven.compiler.release>21</maven.compiler.release></properties></project>' > "$tmp/c2/server/pom.xml"
+    assert_eq "yml java version" 22 "$(qg_java_version "$tmp/c1")"
+    assert_eq "pom release fallback" 21 "$(qg_java_version "$tmp/c2")"
+    assert_eq "default" 25 "$(qg_java_version "$tmp/c3")"
+else
+    bad "qg_java_version is not defined"
+fi
+
+# --- relevance.sh ------------------------------------------------------------------------------------------------
+repo=$tmp/repo
+git init -q "$repo"
+git -C "$repo" config core.autocrlf false
+git -C "$repo" config user.email t@example.com
+git -C "$repo" config user.name t
+mkdir -p "$repo"
+echo a > "$repo/README.md"; echo p > "$repo/.keep"
+git -C "$repo" add -A && git -C "$repo" commit -qm base
+base=$(git -C "$repo" rev-parse HEAD)
+relevance() { # path -> true|false
+    mkdir -p "$(dirname "$repo/$1")"
+    echo x >> "$repo/$1"
+    git -C "$repo" add -A && git -C "$repo" commit -qm "touch $1" > /dev/null
+    (cd "$repo" && bash "$ci/relevance.sh" "$base" HEAD 2>&1)
+    git -C "$repo" reset -q --hard "$base"
+}
+assert_eq "relevance server" true "$(relevance server/x.java)"
+assert_eq "relevance mobile" false "$(relevance mobile/a.ts)"
+assert_eq "relevance .quality.yml" true "$(relevance .quality.yml)"
+assert_eq "relevance quality-gate" true "$(relevance quality-gate/app/Foo.java)"
+assert_eq "relevance workflow" true "$(relevance .github/workflows/quality-gate.yml)"
+assert_eq "relevance other workflow" false "$(relevance .github/workflows/mobile.yml)"
+assert_eq "relevance docs" false "$(relevance docs/a.md)"
+assert_eq "relevance lookalike dir" false "$(relevance server-notes/a.md)"
+mkdir -p "$repo/server" "$repo/mobile"; echo y >> "$repo/server/a.java"; echo z >> "$repo/mobile/b.ts"
+git -C "$repo" add -A && git -C "$repo" commit -qm both
+assert_eq "relevance mixed" true "$(cd "$repo" && bash "$ci/relevance.sh" "$base" HEAD)"
+mkdir -p "$repo/server"; git -C "$repo" mv README.md server/README.md
+git -C "$repo" commit -qm mv
+assert_eq "relevance rename into server" true "$(cd "$repo" && bash "$ci/relevance.sh" "$base" HEAD)"
+(cd "$repo" && bash "$ci/relevance.sh" "$base" nonexistent-ref > /dev/null 2>&1) && rc=0 || rc=$?
+assert_eq "relevance bad ref fails" 1 "$([ "$rc" -ne 0 ] && echo 1 || echo 0)"
+
+# --- post-check-run.sh -------------------------------------------------------------------------------------------
+chk=$tmp/check
+mkdir -p "$chk"
+echo '{"name":"Quality Gate (CI)"}' > "$chk/create.json"
+for n in 1 2 3 10; do echo "{\"n\":$n}" > "$chk/update-$n.json"; done
+echo '{"status":"completed"}' > "$chk/final.json"
+dry=$(DRY_RUN=1 bash "$ci/post-check-run.sh" "$chk" o/r abc123 2>&1) && rc=0 || rc=$?
+assert_eq "dry run exit" 0 "$rc"
+order=$(printf '%s\n' "$dry" | sed -n 's/.*\(create\|update-[0-9]*\|final\)\.json.*/\1/p' | paste -sd, -)
+assert_eq "call order (numeric)" "create,update-1,update-2,update-3,update-10,final" "$order"
+assert_contains "dry run POST" "POST /repos/o/r/check-runs" "$dry"
+assert_contains "dry run PATCH" "PATCH /repos/o/r/check-runs/" "$dry"
+
+nt=$(env -u GH_TOKEN bash "$ci/post-check-run.sh" "$chk" o/r abc123 2>&1) && rc=0 || rc=$?
+assert_eq "no token exit" 0 "$rc"
+assert_contains "no token warning" "::warning" "$nt"
+
+mkdir -p "$tmp/empty"
+ne=$(DRY_RUN=1 bash "$ci/post-check-run.sh" "$tmp/empty" o/r abc123 2>&1) && rc=0 || rc=$?
+assert_eq "missing create.json exit" 0 "$rc"
+assert_contains "missing create.json warning" "::warning" "$ne"
+
+mkdir -p "$tmp/nofinal"
+cp "$chk/create.json" "$tmp/nofinal/"
+nf=$(DRY_RUN=1 bash "$ci/post-check-run.sh" "$tmp/nofinal" o/r abc123 2>&1) && rc=0 || rc=$?
+assert_eq "incomplete set exit" 0 "$rc"
+assert_contains "incomplete set warning (no final.json)" "::warning" "$nf"
+
+echo "ci-scripts-test: $((checks - fails))/$checks checks passed"
+[ "$fails" -eq 0 ]
