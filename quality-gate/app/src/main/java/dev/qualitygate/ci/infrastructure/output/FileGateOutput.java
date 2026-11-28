@@ -107,8 +107,14 @@ public class FileGateOutput implements GateOutputPort {
                     + "(pass --head-sha)");
         }
         String footer = report.bootstrap() ? FOOTER + "\n\n" + BOOTSTRAP_NOTE : FOOTER;
-        CheckRendering check = render.renderCheck(summary, report.findings(), report.fixed(),
+        CheckRendering rendered = render.renderCheck(summary, report.findings(), report.fixed(),
                 report.configChangedInPr(), report.errors(), footer);
+        // The diagram leads the summary, in the Check run and in the job summary alike.
+        String diagram = SafeText.scrub(render.renderDiagram(summary, report.findings(), report.fixed(),
+                report.errors(), DIAGRAM_NOTE));
+        CheckRendering check = new CheckRendering(rendered.title(),
+                SafeText.cut(diagram + "\n\n" + rendered.summary(), MAX_CHECK_SUMMARY), rendered.conclusion(),
+                rendered.annotations());
 
         Path out = args.out().toAbsolutePath().normalize();
         Path checkDir = out.resolve("check");
@@ -125,8 +131,6 @@ public class FileGateOutput implements GateOutputPort {
             Path logs = Files.createDirectories(out.resolve("logs"));
 
             writeText(out.resolve("summary.md"), check.summary());
-            writeText(out.resolve("diagram.md"), SafeText.scrub(render.renderDiagram(summary, report.findings(),
-                    report.fixed(), report.errors(), DIAGRAM_NOTE)));
             writeJson(out.resolve("report.json"), reportJson(report));
             writeJson(out.resolve("report.sarif"), render.sarif(report.findings(), summary));
             if (!report.errors().isEmpty()) {

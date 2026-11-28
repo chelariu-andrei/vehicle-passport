@@ -30,7 +30,13 @@ public class PipelineDiagram {
         String gateClass = gateClass(summary.gate());
         String stage = scores == null ? "warn" : "ok";
 
-        StringBuilder md = new StringBuilder("### Pipeline of this run\n\n```mermaid\nflowchart LR\n");
+        StringBuilder md = new StringBuilder("### Pipeline of this run\n\n");
+        md.append('`').append(sha(summary.headSha())).append("` → merge-base `").append(sha(summary.baseSha()))
+                .append("` → analyze base (").append(existing + fixed.size()).append(") and head (")
+                .append(findings.size()).append(") → ").append(news).append(" new, ").append(existing)
+                .append(" existing, ").append(fixed.size()).append(" fixed → ").append(gating)
+                .append(" gating → **").append(summary.gate().name()).append("**\n\n");
+        md.append("```mermaid\nflowchart LR\n");
         md.append("  H[\"Pull request head<br/>").append(sha(summary.headSha())).append("\"]:::ok\n");
         md.append("  M[\"Merge-base (baseline)<br/>").append(sha(summary.baseSha())).append("\"]:::")
                 .append(summary.baseSha() == null || summary.baseSha().isBlank() ? "warn" : "ok").append('\n');

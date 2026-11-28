@@ -109,7 +109,11 @@ class FileGateOutputTest {
 
         String expected = new CheckRenderer().render(CheckFixtures.summary(GateResult.FAILED), CheckFixtures.three(),
                 List.of(), true, List.of(), CheckFixtures.FOOTER).summary();
-        assertThat(Files.readString(tmp.resolve("o/summary.md"))).isEqualTo(expected);
+        String actual = Files.readString(tmp.resolve("o/summary.md"));
+        assertThat(actual).startsWith("### Pipeline of this run").contains("```mermaid").endsWith(expected);
+        // The Check run shows the same text, diagram first.
+        assertThat(Files.readString(tmp.resolve("o/check/final.json"))).contains("Pipeline of this run")
+                .contains("mermaid");
     }
 
     @Test
