@@ -1,6 +1,5 @@
 package com.vehiclepassport.server.passport.application.service;
 
-import com.vehiclepassport.server.passport.application.port.in.RevokeAllForOwnerUseCase;
 import com.vehiclepassport.server.passport.application.port.in.CountOwnedByOwnerUseCase;
 import com.vehiclepassport.server.passport.application.port.in.CreatePassportUseCase;
 import com.vehiclepassport.server.passport.application.port.in.GetPassportPdfUseCase;
@@ -9,6 +8,7 @@ import com.vehiclepassport.server.passport.application.port.in.GetPublicPassport
 import com.vehiclepassport.server.passport.application.port.in.ListMyPassportsUseCase;
 import com.vehiclepassport.server.passport.application.port.in.PassportView;
 import com.vehiclepassport.server.passport.application.port.in.PublicPassportView;
+import com.vehiclepassport.server.passport.application.port.in.RevokeAllForOwnerUseCase;
 import com.vehiclepassport.server.passport.application.port.in.RevokePassportLinkUseCase;
 import com.vehiclepassport.server.passport.application.port.out.DocumentStoragePort;
 import com.vehiclepassport.server.passport.application.port.out.PassportDocument;
@@ -35,9 +35,15 @@ import java.util.List;
 import java.util.UUID;
 
 @ApplicationScoped
-public class PassportService implements CreatePassportUseCase, RevokePassportLinkUseCase, ListMyPassportsUseCase,
-        GetPublicPassportUseCase, GetPassportPdfUseCase, GetPassportQrUseCase, CountOwnedByOwnerUseCase,
-        RevokeAllForOwnerUseCase {
+public class PassportService
+        implements CreatePassportUseCase,
+                RevokePassportLinkUseCase,
+                ListMyPassportsUseCase,
+                GetPublicPassportUseCase,
+                GetPassportPdfUseCase,
+                GetPassportQrUseCase,
+                CountOwnedByOwnerUseCase,
+                RevokeAllForOwnerUseCase {
 
     private static final String PDF_TYPE = "application/pdf";
     /** One text for unknown, revoked and expired links, so the cause cannot be told apart. */
@@ -53,8 +59,14 @@ public class PassportService implements CreatePassportUseCase, RevokePassportLin
     private final SecureRandom random = new SecureRandom();
 
     @Inject
-    public PassportService(PassportRepositoryPort passports, SnapshotSourcePort source, PdfRendererPort pdf,
-            QrCodePort qr, DocumentStoragePort storage, PassportConfig config, Clock clock) {
+    public PassportService(
+            PassportRepositoryPort passports,
+            SnapshotSourcePort source,
+            PdfRendererPort pdf,
+            QrCodePort qr,
+            DocumentStoragePort storage,
+            PassportConfig config,
+            Clock clock) {
         this.passports = passports;
         this.source = source;
         this.pdf = pdf;
@@ -76,12 +88,12 @@ public class PassportService implements CreatePassportUseCase, RevokePassportLin
         UUID id = UUID.randomUUID();
         String token = LinkToken.generate(random);
         String url = publicUrl(token);
-        byte[] rendered = pdf.render(
-                new PassportDocument(src.vehicle(), src.events(), snapshot.hash(), url, qr.png(url)));
+        byte[] rendered =
+                pdf.render(new PassportDocument(src.vehicle(), src.events(), snapshot.hash(), url, qr.png(url)));
         String pdfKey = "passports/" + id + ".pdf";
         storage.put(pdfKey, rendered, PDF_TYPE);
-        Passport passport = new Passport(id, src.vehicle().vin(), userId, now, snapshot,
-                new PublicLink(token, expiresAt, null), pdfKey);
+        Passport passport = new Passport(
+                id, src.vehicle().vin(), userId, now, snapshot, new PublicLink(token, expiresAt, null), pdfKey);
         passports.save(passport);
         return toView(passport, now);
     }
@@ -91,9 +103,10 @@ public class PassportService implements CreatePassportUseCase, RevokePassportLin
     public void revoke(UUID userId, UUID passportId) {
         Passport p = owned(userId, passportId);
         PublicLink revoked = p.link().revoke(clock.instant());
-        if (revoked != p.link()) {
-            passports.save(new Passport(p.id(), p.vin(), p.createdBy(), p.createdAt(), p.snapshot(), revoked,
-                    p.pdfKey()));
+        if (revoked != p.link()) { // NOPMD CompareObjectsWithEquals: revoke() returns the same instance when already
+            // revoked
+            passports.save(
+                    new Passport(p.id(), p.vin(), p.createdBy(), p.createdAt(), p.snapshot(), revoked, p.pdfKey()));
         }
     }
 
@@ -103,7 +116,8 @@ public class PassportService implements CreatePassportUseCase, RevokePassportLin
         Instant now = clock.instant();
         return passports.findByCreator(userId).stream()
                 .sorted(Comparator.comparing(Passport::createdAt).reversed().thenComparing(Passport::id))
-                .map(p -> toView(p, now)).toList();
+                .map(p -> toView(p, now))
+                .toList();
     }
 
     @Override
@@ -133,13 +147,15 @@ public class PassportService implements CreatePassportUseCase, RevokePassportLin
 
     private Passport open(String token) {
         Instant now = clock.instant();
-        return passports.findByToken(token)
+        return passports
+                .findByToken(token)
                 .filter(p -> p.link().isOpen(now))
                 .orElseThrow(() -> new PassportNotFoundException(LINK_UNAVAILABLE));
     }
 
     private Passport owned(UUID userId, UUID passportId) {
-        return passports.findById(passportId)
+        return passports
+                .findById(passportId)
                 .filter(p -> p.createdBy().equals(userId))
                 .orElseThrow(() -> new PassportNotFoundException("Passport not found"));
     }
@@ -160,7 +176,13 @@ public class PassportService implements CreatePassportUseCase, RevokePassportLin
     }
 
     private PassportView toView(Passport p, Instant now) {
-        return new PassportView(p.id(), p.vin(), publicUrl(p.link().token()), p.snapshot().hash(),
-                p.status(now).name(), p.createdAt(), p.link().expiresAt());
+        return new PassportView(
+                p.id(),
+                p.vin(),
+                publicUrl(p.link().token()),
+                p.snapshot().hash(),
+                p.status(now).name(),
+                p.createdAt(),
+                p.link().expiresAt());
     }
 }

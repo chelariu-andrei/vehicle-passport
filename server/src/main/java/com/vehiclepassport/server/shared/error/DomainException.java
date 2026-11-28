@@ -6,7 +6,11 @@ public abstract class DomainException extends RuntimeException {
     private final String code;
 
     protected DomainException(ErrorKind kind, String code, String detail) {
-        super(detail);
+        this(kind, code, detail, null);
+    }
+
+    protected DomainException(ErrorKind kind, String code, String detail, Throwable cause) {
+        super(detail, cause);
         this.kind = kind;
         this.code = code;
     }

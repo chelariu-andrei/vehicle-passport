@@ -22,11 +22,16 @@ import java.util.Map;
  * declaration order; amounts have two decimals and are sorted by amount descending, then by currency; years are
  * distinct and newest first.
  */
-public record TimelineSummary(long eventCount, Map<EventType, Long> countsByType,
-        Map<String, BigDecimal> costByCurrency, Integer fromKm, Integer toKm, List<Integer> years) {
+public record TimelineSummary(
+        long eventCount,
+        Map<EventType, Long> countsByType,
+        Map<String, BigDecimal> costByCurrency,
+        Integer fromKm,
+        Integer toKm,
+        List<Integer> years) {
 
     public TimelineSummary {
-        EnumMap<EventType, Long> counts = new EnumMap<>(EventType.class);
+        Map<EventType, Long> counts = new EnumMap<>(EventType.class);
         if (countsByType != null) {
             countsByType.forEach((type, count) -> {
                 if (count != null && count > 0) {
@@ -39,12 +44,14 @@ public record TimelineSummary(long eventCount, Map<EventType, Long> countsByType
         if (costByCurrency != null) {
             costByCurrency.entrySet().stream()
                     .map(e -> Map.entry(e.getKey(), e.getValue().setScale(2, RoundingMode.HALF_UP)))
-                    .sorted(Map.Entry.<String, BigDecimal>comparingByValue().reversed()
+                    .sorted(Map.Entry.<String, BigDecimal>comparingByValue()
+                            .reversed()
                             .thenComparing(Map.Entry.comparingByKey()))
                     .forEach(e -> costs.put(e.getKey(), e.getValue()));
         }
         costByCurrency = Collections.unmodifiableMap(costs);
-        years = years == null ? List.of()
+        years = years == null
+                ? List.of()
                 : years.stream().distinct().sorted(Comparator.reverseOrder()).toList();
     }
 

@@ -146,7 +146,99 @@
   </build>
 
   <profiles>
-    <!-- Mutation testing, run by .github/workflows/server-tests.yml (separate from the Quality Gate).
+    <!-- Static quality checks, run by the "quality" job of .github/workflows/server-tests.yml: mvn -Pquality verify -DskipTests
+         Spotless only checks files changed since master (ratchetFrom), so the existing code is not reformatted. -->
+    <profile>
+      <id>quality</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>com.diffplug.spotless</groupId>
+            <artifactId>spotless-maven-plugin</artifactId>
+            <version>3.12.0</version>
+            <configuration>
+              <ratchetFrom>origin/master</ratchetFrom>
+              <java><palantirJavaFormat/></java>
+            </configuration>
+            <executions>
+              <execution><phase>validate</phase><goals><goal>check</goal></goals></execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <artifactId>maven-checkstyle-plugin</artifactId>
+            <version>3.6.0</version>
+            <dependencies>
+              <dependency><groupId>com.puppycrawl.tools</groupId><artifactId>checkstyle</artifactId><version>14.4.0</version></dependency>
+            </dependencies>
+            <configuration>
+              <configLocation>config/checkstyle.xml</configLocation>
+              <violationSeverity>error</violationSeverity>
+              <includeTestSourceDirectory>false</includeTestSourceDirectory>
+            </configuration>
+            <executions>
+              <execution><phase>validate</phase><goals><goal>check</goal></goals></execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <artifactId>maven-pmd-plugin</artifactId>
+            <version>3.28.0</version>
+            <dependencies>
+              <dependency><groupId>net.sourceforge.pmd</groupId><artifactId>pmd-core</artifactId><version>7.29.0</version></dependency>
+              <dependency><groupId>net.sourceforge.pmd</groupId><artifactId>pmd-java</artifactId><version>7.29.0</version></dependency>
+            </dependencies>
+            <configuration>
+              <rulesets><ruleset>config/pmd-ruleset.xml</ruleset></rulesets>
+              <targetJdk>25</targetJdk>
+              <printFailingErrors>true</printFailingErrors>
+              <failurePriority>2</failurePriority>
+            </configuration>
+            <executions>
+              <execution><phase>verify</phase><goals><goal>check</goal></goals></execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>com.github.spotbugs</groupId>
+            <artifactId>spotbugs-maven-plugin</artifactId>
+            <version>4.10.5.0</version>
+            <configuration>
+              <excludeFilterFile>config/spotbugs-exclude.xml</excludeFilterFile>
+              <plugins>
+                <plugin><groupId>com.h3xstream.findsecbugs</groupId><artifactId>findsecbugs-plugin</artifactId><version>1.14.0</version></plugin>
+              </plugins>
+            </configuration>
+            <executions>
+              <execution><phase>verify</phase><goals><goal>check</goal></goals></execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <artifactId>maven-compiler-plugin</artifactId>
+            <configuration>
+              <fork>true</fork>
+              <compilerArgs>
+                <arg>-XDcompilePolicy=simple</arg>
+                <arg>--should-stop=ifError=FLOW</arg>
+                <arg>-Xplugin:ErrorProne</arg>
+                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED</arg>
+                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED</arg>
+                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.main=ALL-UNNAMED</arg>
+                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.model=ALL-UNNAMED</arg>
+                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED</arg>
+                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.processing=ALL-UNNAMED</arg>
+                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED</arg>
+                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED</arg>
+                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED</arg>
+                <arg>-J--add-opens=jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED</arg>
+                <arg>-J--add-opens=jdk.compiler/com.sun.tools.javac.comp=ALL-UNNAMED</arg>
+              </compilerArgs>
+              <annotationProcessorPaths>
+                <path><groupId>com.google.errorprone</groupId><artifactId>error_prone_core</artifactId><version>2.53.0</version></path>
+              </annotationProcessorPaths>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+    <!-- Mutation testing, run by .github/workflows/server-tests.yml.
          mvn -Pmutation test-compile org.pitest:pitest-maven:mutationCoverage [-DtargetClasses=...] -->
     <profile>
       <id>mutation</id>

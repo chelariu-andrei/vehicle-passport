@@ -32,12 +32,19 @@ import java.util.Set;
  */
 final class EventInputService {
 
-    private EventInputService() {
-    }
+    private EventInputService() {}
 
     static EventFacts facts(EventInput i) {
-        return new EventFacts(EventType.parse(i.type()), i.date(), i.odometerKm(), i.costAmount(), i.currency(),
-                i.customLabel(), i.validFrom(), i.validUntil(), details(i.details()));
+        return new EventFacts(
+                EventType.parse(i.type()),
+                i.date(),
+                i.odometerKm(),
+                i.costAmount(),
+                i.currency(),
+                i.customLabel(),
+                i.validFrom(),
+                i.validUntil(),
+                details(i.details()));
     }
 
     static EventAnnotations annotations(EventInput i) {
@@ -53,25 +60,50 @@ final class EventInputService {
         return switch (kind) {
             case SCAN -> throw InvalidEventException.validation("Scan details come only from a scanned document");
             case INSURANCE -> {
-                onlyFor(kind, d.serviceName(), d.parts(), d.labor(), d.duration(), d.station(), d.result(),
-                        d.item());
-                yield new InsuranceDetails(parse(InsuranceCoverage.class, d.coverage(), "coverage"), d.insurer(),
-                        d.policyNumber());
+                onlyFor(kind, d.serviceName(), d.parts(), d.labor(), d.duration(), d.station(), d.result(), d.item());
+                yield new InsuranceDetails(
+                        parse(InsuranceCoverage.class, d.coverage(), "coverage"), d.insurer(), d.policyNumber());
             }
             case ROVINIETA -> {
-                onlyFor(kind, d.serviceName(), d.parts(), d.labor(), d.coverage(), d.insurer(), d.policyNumber(),
-                        d.station(), d.result(), d.item());
+                onlyFor(
+                        kind,
+                        d.serviceName(),
+                        d.parts(),
+                        d.labor(),
+                        d.coverage(),
+                        d.insurer(),
+                        d.policyNumber(),
+                        d.station(),
+                        d.result(),
+                        d.item());
                 yield new RovinietaDetails(parse(RovinietaDuration.class, d.duration(), "duration"));
             }
             case ITP -> {
-                onlyFor(kind, d.serviceName(), d.parts(), d.labor(), d.coverage(), d.insurer(), d.policyNumber(),
-                        d.duration(), d.item());
-                yield new ItpDetails(d.station(), d.result() == null ? null
-                        : parse(ItpResult.class, d.result(), "ITP result"));
+                onlyFor(
+                        kind,
+                        d.serviceName(),
+                        d.parts(),
+                        d.labor(),
+                        d.coverage(),
+                        d.insurer(),
+                        d.policyNumber(),
+                        d.duration(),
+                        d.item());
+                yield new ItpDetails(
+                        d.station(), d.result() == null ? null : parse(ItpResult.class, d.result(), "ITP result"));
             }
             case SAFETY_EQUIPMENT -> {
-                onlyFor(kind, d.serviceName(), d.parts(), d.labor(), d.coverage(), d.insurer(), d.policyNumber(),
-                        d.duration(), d.station(), d.result());
+                onlyFor(
+                        kind,
+                        d.serviceName(),
+                        d.parts(),
+                        d.labor(),
+                        d.coverage(),
+                        d.insurer(),
+                        d.policyNumber(),
+                        d.duration(),
+                        d.station(),
+                        d.result());
                 yield new SafetyEquipmentDetails(parse(SafetyItem.class, d.item(), "safety item"));
             }
         };
@@ -85,7 +117,7 @@ final class EventInputService {
         try {
             return Enum.valueOf(type, raw.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            throw InvalidEventException.validation("Unknown " + what + ": " + raw);
+            throw InvalidEventException.validation("Unknown " + what + ": " + raw, e);
         }
     }
 

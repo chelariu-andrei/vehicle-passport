@@ -35,18 +35,24 @@ public class S3EventDocumentAdapter implements DocumentStoragePort {
                     GetObjectRequest.builder().bucket(config.bucket()).key(key).build());
             return new EventDocument(object, object.response().contentType());
         } catch (NoSuchKeyException e) {
-            throw new EventNotFoundException("The document of this event is no longer available");
+            throw new EventNotFoundException("The document of this event is no longer available", e);
         }
     }
 
     @Override
     public void put(String key, Path file, String contentType) {
-        s3.putObject(PutObjectRequest.builder().bucket(config.bucket()).key(key).contentType(contentType).build(),
+        s3.putObject(
+                PutObjectRequest.builder()
+                        .bucket(config.bucket())
+                        .key(key)
+                        .contentType(contentType)
+                        .build(),
                 RequestBody.fromFile(file));
     }
 
     @Override
     public void delete(String key) {
-        s3.deleteObject(DeleteObjectRequest.builder().bucket(config.bucket()).key(key).build());
+        s3.deleteObject(
+                DeleteObjectRequest.builder().bucket(config.bucket()).key(key).build());
     }
 }

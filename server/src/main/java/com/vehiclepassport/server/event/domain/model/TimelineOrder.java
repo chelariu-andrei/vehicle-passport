@@ -5,7 +5,8 @@ import java.util.Locale;
 
 /** Direction of the timeline over (date, createdAt, id). Ascending when the client sends none. */
 public enum TimelineOrder {
-    ASC, DESC;
+    ASC,
+    DESC;
 
     public static TimelineOrder parse(String raw) {
         if (raw == null || raw.isBlank()) {
@@ -14,7 +15,7 @@ public enum TimelineOrder {
         try {
             return valueOf(raw.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            throw new InvalidTimelineFilterException("Unknown timeline order: " + raw);
+            throw new InvalidTimelineFilterException("Unknown timeline order: " + raw, e);
         }
     }
 }

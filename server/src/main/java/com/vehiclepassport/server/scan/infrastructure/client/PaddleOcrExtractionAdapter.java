@@ -35,7 +35,7 @@ public class PaddleOcrExtractionAdapter implements ReceiptExtractionPort {
         try {
             return ReceiptParser.parse(document);
         } catch (RuntimeException e) {
-            throw new ExtractionFailedException("receipt parsing failed");
+            throw new ExtractionFailedException("receipt parsing failed", e);
         }
     }
 }

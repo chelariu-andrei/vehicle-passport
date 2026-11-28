@@ -8,4 +8,8 @@ public class EventNotFoundException extends DomainException {
     public EventNotFoundException(String detail) {
         super(ErrorKind.NOT_FOUND, "event-not-found", detail);
     }
+
+    public EventNotFoundException(String detail, Throwable cause) {
+        super(ErrorKind.NOT_FOUND, "event-not-found", detail, cause);
+    }
 }

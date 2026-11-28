@@ -44,16 +44,40 @@ public class EventDtoMapper {
     }
 
     public EventResponse toResponse(EventView v) {
-        return new EventResponse(v.id(), v.type(), v.date(), v.odometerKm(), v.costAmount(), v.currency(),
-                v.notes(), v.customLabel(), v.validFrom(), v.validUntil(), v.validityStatus(),
-                toResponse(v.details()), v.components(),
-                v.customFields().stream().map(f -> new CustomFieldDto(f.label(), f.value())).toList(),
-                v.evidence(), v.source(), v.documentPresent(), v.attachmentCount());
+        return new EventResponse(
+                v.id(),
+                v.type(),
+                v.date(),
+                v.odometerKm(),
+                v.costAmount(),
+                v.currency(),
+                v.notes(),
+                v.customLabel(),
+                v.validFrom(),
+                v.validUntil(),
+                v.validityStatus(),
+                toResponse(v.details()),
+                v.components(),
+                v.customFields().stream()
+                        .map(f -> new CustomFieldDto(f.label(), f.value()))
+                        .toList(),
+                v.evidence(),
+                v.source(),
+                v.documentPresent(),
+                v.attachmentCount());
     }
 
     /** Dates arrive as text already shaped yyyy-MM-dd; one that does not exist (2025-02-30) is refused here. */
-    public TimelineQuery toTimelineQuery(UUID userId, String vin, List<String> types, List<String> components,
-            String from, String to, String order, String cursor, int limit) {
+    public TimelineQuery toTimelineQuery(
+            UUID userId,
+            String vin,
+            List<String> types,
+            List<String> components,
+            String from,
+            String to,
+            String order,
+            String cursor,
+            int limit) {
         return new TimelineQuery(userId, vin, toFilter(types, components, from, to), order, cursor, limit);
     }
 
@@ -63,10 +87,16 @@ public class EventDtoMapper {
     }
 
     public TimelineSummaryResponse toResponse(TimelineSummaryView s) {
-        return new TimelineSummaryResponse(s.eventCount(),
-                s.countsByType().stream().map(c -> new TypeCountDto(c.type(), c.count())).toList(),
-                s.costByCurrency().stream().map(c -> new CurrencyAmountDto(c.currency(), c.amount())).toList(),
-                new DistanceDto(s.distanceKm(), s.fromKm(), s.toKm()), s.years());
+        return new TimelineSummaryResponse(
+                s.eventCount(),
+                s.countsByType().stream()
+                        .map(c -> new TypeCountDto(c.type(), c.count()))
+                        .toList(),
+                s.costByCurrency().stream()
+                        .map(c -> new CurrencyAmountDto(c.currency(), c.amount()))
+                        .toList(),
+                new DistanceDto(s.distanceKm(), s.fromKm(), s.toKm()),
+                s.years());
     }
 
     public DeadlinesResponse toResponse(DeadlinesView v) {
@@ -82,40 +112,79 @@ public class EventDtoMapper {
         try {
             return LocalDate.parse(raw);
         } catch (DateTimeParseException e) {
-            throw new InvalidTimelineFilterException("Not a date: " + raw);
+            throw new InvalidTimelineFilterException("Not a date: " + raw, e);
         }
     }
 
     public TimelinePageResponse toResponse(TimelinePage page) {
-        return new TimelinePageResponse(page.items().stream().map(this::toResponse).toList(), page.nextCursor());
+        return new TimelinePageResponse(
+                page.items().stream().map(this::toResponse).toList(), page.nextCursor());
     }
 
     private static EventInput toInput(EventRequest r) {
-        List<CustomFieldView> fields = r.customFields() == null ? null
-                : r.customFields().stream().map(f -> f == null ? null : new CustomFieldView(f.label(), f.value()))
+        List<CustomFieldView> fields = r.customFields() == null
+                ? null
+                : r.customFields().stream()
+                        .map(f -> f == null ? null : new CustomFieldView(f.label(), f.value()))
                         .toList();
-        return new EventInput(r.type(), r.date(), r.odometerKm(), r.costAmount(), r.currency(), r.notes(),
-                r.customLabel(), r.validFrom(), r.validUntil(), toView(r.details()), r.components(), fields);
+        return new EventInput(
+                r.type(),
+                r.date(),
+                r.odometerKm(),
+                r.costAmount(),
+                r.currency(),
+                r.notes(),
+                r.customLabel(),
+                r.validFrom(),
+                r.validUntil(),
+                toView(r.details()),
+                r.components(),
+                fields);
     }
 
     private static DetailsView toView(DetailsDto d) {
         if (d == null) {
             return null;
         }
-        List<PartView> parts = d.parts() == null ? null
-                : d.parts().stream().map(p -> p == null ? null : new PartView(p.name(), p.qty(), p.price()))
+        List<PartView> parts = d.parts() == null
+                ? null
+                : d.parts().stream()
+                        .map(p -> p == null ? null : new PartView(p.name(), p.qty(), p.price()))
                         .toList();
-        return new DetailsView(d.kind(), d.serviceName(), parts, d.labor(), d.coverage(), d.insurer(),
-                d.policyNumber(), d.duration(), d.station(), d.result(), d.item());
+        return new DetailsView(
+                d.kind(),
+                d.serviceName(),
+                parts,
+                d.labor(),
+                d.coverage(),
+                d.insurer(),
+                d.policyNumber(),
+                d.duration(),
+                d.station(),
+                d.result(),
+                d.item());
     }
 
     private static DetailsDto toResponse(DetailsView d) {
         if (d == null) {
             return null;
         }
-        List<PartResponse> parts = d.parts() == null ? null
-                : d.parts().stream().map(p -> new PartResponse(p.name(), p.qty(), p.price())).toList();
-        return new DetailsDto(d.kind(), d.serviceName(), parts, d.labor(), d.coverage(), d.insurer(),
-                d.policyNumber(), d.duration(), d.station(), d.result(), d.item());
+        List<PartResponse> parts = d.parts() == null
+                ? null
+                : d.parts().stream()
+                        .map(p -> new PartResponse(p.name(), p.qty(), p.price()))
+                        .toList();
+        return new DetailsDto(
+                d.kind(),
+                d.serviceName(),
+                parts,
+                d.labor(),
+                d.coverage(),
+                d.insurer(),
+                d.policyNumber(),
+                d.duration(),
+                d.station(),
+                d.result(),
+                d.item());
     }
 }

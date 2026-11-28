@@ -1,2 +1,0 @@
-# Built inside Linux containers: keep LF on every checkout.
-* text=auto eol=lf

@@ -69,8 +69,8 @@ public final class OcrValues {
         while (m.find()) {
             try {
                 return Optional.of(LocalDate.of(
-                    Integer.parseInt(m.group(4)), Integer.parseInt(m.group(3)), Integer.parseInt(m.group(1))));
-            } catch (DateTimeException e) {
+                        Integer.parseInt(m.group(4)), Integer.parseInt(m.group(3)), Integer.parseInt(m.group(1))));
+            } catch (DateTimeException e) { // NOPMD EmptyCatchBlock: not a real calendar date, keep looking
                 // not a real calendar date, keep looking
             }
         }
@@ -95,7 +95,9 @@ public final class OcrValues {
             return Optional.empty();
         }
         String t = text.trim();
-        if (t.isEmpty() || !REPAIRABLE.matcher(t).matches() || !HAS_DIGIT.matcher(t).find()) {
+        if (t.isEmpty()
+                || !REPAIRABLE.matcher(t).matches()
+                || !HAS_DIGIT.matcher(t).find()) {
             return Optional.empty();
         }
         return Optional.of(t.replace('O', '0').replace('l', '1').replace('I', '1'));

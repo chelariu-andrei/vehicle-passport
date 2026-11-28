@@ -9,4 +9,8 @@ public class InvalidTimelineFilterException extends DomainException {
     public InvalidTimelineFilterException(String detail) {
         super(ErrorKind.INVALID, "validation-failed", detail);
     }
+
+    public InvalidTimelineFilterException(String detail, Throwable cause) {
+        super(ErrorKind.INVALID, "validation-failed", detail, cause);
+    }
 }

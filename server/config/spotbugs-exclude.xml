@@ -1,0 +1,11 @@
+<FindBugsFilter>
+  <!-- Records and DTOs hold lists by design; this pattern is noise for them. -->
+  <Match><Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/></Match>
+  <!-- Constructors throw on purpose so a bad configuration fails at startup. -->
+  <Match><Bug pattern="CT_CONSTRUCTOR_THROW"/></Match>
+  <!-- Cause-chain walk: the loop variable is null-checked by the loop condition. -->
+  <Match>
+    <Class name="com.vehiclepassport.server.event.infrastructure.persistence.repository.AttachmentPanacheRepository"/>
+    <Method name="isUploadHashViolation"/>
+  </Match>
+</FindBugsFilter>

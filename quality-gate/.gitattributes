@@ -1,2 +1,0 @@
-# Run by bash on every platform (Git Bash on Windows too): keep LF on every checkout.
-*.sh text eol=lf

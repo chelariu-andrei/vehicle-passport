@@ -4,7 +4,12 @@ import com.vehiclepassport.server.vehicle.domain.exception.InvalidVehicleDataExc
 import java.util.Locale;
 
 public enum Fuel {
-    PETROL, DIESEL, HYBRID, ELECTRIC, LPG, OTHER;
+    PETROL,
+    DIESEL,
+    HYBRID,
+    ELECTRIC,
+    LPG,
+    OTHER;
 
     public static Fuel parse(String raw) {
         if (raw == null) {
@@ -13,7 +18,7 @@ public enum Fuel {
         try {
             return valueOf(raw.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            throw new InvalidVehicleDataException("unknown fuel: " + raw);
+            throw new InvalidVehicleDataException("unknown fuel: " + raw, e);
         }
     }
 }

@@ -8,4 +8,8 @@ public class InvalidVehicleDataException extends DomainException {
     public InvalidVehicleDataException(String detail) {
         super(ErrorKind.INVALID, "invalid-vehicle", detail);
     }
+
+    public InvalidVehicleDataException(String detail, Throwable cause) {
+        super(ErrorKind.INVALID, "invalid-vehicle", detail, cause);
+    }
 }
