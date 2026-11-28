@@ -58,13 +58,30 @@ public record VehicleEvent(
     }
 
     /** A manually entered event: no document, confirmed by the user. Scan details are refused. */
-    public static VehicleEvent manual(String vin, EventFacts f, EventAnnotations a, UUID createdBy, UUID periodId,
-            Clock clock) {
+    public static VehicleEvent manual(
+            String vin, EventFacts f, EventAnnotations a, UUID createdBy, UUID periodId, Clock clock) {
         Checked c = check(f, a, false, clock);
-        return new VehicleEvent(UUID.randomUUID(), vin, f.type(), f.date(), f.odometerKm(), f.costAmount(),
-                c.currency(), c.customLabel(), a.notes(), c.validity(), f.details(), a.components(),
-                a.customFields(), EvidenceLevel.USER_CONFIRMED, EventSource.MANUAL, createdBy, periodId, null,
-                clock.instant(), null);
+        return new VehicleEvent(
+                UUID.randomUUID(),
+                vin,
+                f.type(),
+                f.date(),
+                f.odometerKm(),
+                f.costAmount(),
+                c.currency(),
+                c.customLabel(),
+                a.notes(),
+                c.validity(),
+                f.details(),
+                a.components(),
+                a.customFields(),
+                EvidenceLevel.USER_CONFIRMED,
+                EventSource.MANUAL,
+                createdBy,
+                periodId,
+                null,
+                clock.instant(),
+                null);
     }
 
     /**
@@ -72,13 +89,30 @@ public record VehicleEvent(
      * kept as the event's SCAN_SOURCE attachment. The legacy document key is never written any more.
      * A type without a details kind takes {@link ScanDetails} or none; an ITP takes {@link ItpDetails}.
      */
-    public static VehicleEvent documented(String vin, EventFacts f, EventAnnotations a, UUID createdBy,
-            UUID periodId, Clock clock) {
+    public static VehicleEvent documented(
+            String vin, EventFacts f, EventAnnotations a, UUID createdBy, UUID periodId, Clock clock) {
         Checked c = check(f, a, true, clock);
-        return new VehicleEvent(UUID.randomUUID(), vin, f.type(), f.date(), f.odometerKm(), f.costAmount(),
-                c.currency(), c.customLabel(), a.notes(), c.validity(), f.details(), a.components(),
-                a.customFields(), EvidenceLevel.DOCUMENTED, EventSource.SCAN, createdBy, periodId, null,
-                clock.instant(), null);
+        return new VehicleEvent(
+                UUID.randomUUID(),
+                vin,
+                f.type(),
+                f.date(),
+                f.odometerKm(),
+                f.costAmount(),
+                c.currency(),
+                c.customLabel(),
+                a.notes(),
+                c.validity(),
+                f.details(),
+                a.components(),
+                a.customFields(),
+                EvidenceLevel.DOCUMENTED,
+                EventSource.SCAN,
+                createdBy,
+                periodId,
+                null,
+                clock.instant(),
+                null);
     }
 
     /**
@@ -92,19 +126,73 @@ public record VehicleEvent(
                         "Only the notes, components and custom fields of a documented event can be changed");
             }
             checkAnnotations(a);
-            return new VehicleEvent(id, vin, type, date, odometerKm, costAmount, currency, customLabel, a.notes(),
-                    validity, details, a.components(), a.customFields(), evidence, source, createdBy, periodId,
-                    documentKey, createdAt, deletedAt);
+            return new VehicleEvent(
+                    id,
+                    vin,
+                    type,
+                    date,
+                    odometerKm,
+                    costAmount,
+                    currency,
+                    customLabel,
+                    a.notes(),
+                    validity,
+                    details,
+                    a.components(),
+                    a.customFields(),
+                    evidence,
+                    source,
+                    createdBy,
+                    periodId,
+                    documentKey,
+                    createdAt,
+                    deletedAt);
         }
         Checked c = check(f, a, source == EventSource.SCAN, clock);
-        return new VehicleEvent(id, vin, f.type(), f.date(), f.odometerKm(), f.costAmount(), c.currency(),
-                c.customLabel(), a.notes(), c.validity(), f.details(), a.components(), a.customFields(), evidence,
-                source, createdBy, periodId, documentKey, createdAt, deletedAt);
+        return new VehicleEvent(
+                id,
+                vin,
+                f.type(),
+                f.date(),
+                f.odometerKm(),
+                f.costAmount(),
+                c.currency(),
+                c.customLabel(),
+                a.notes(),
+                c.validity(),
+                f.details(),
+                a.components(),
+                a.customFields(),
+                evidence,
+                source,
+                createdBy,
+                periodId,
+                documentKey,
+                createdAt,
+                deletedAt);
     }
 
     public VehicleEvent deleted(Instant when) {
-        return new VehicleEvent(id, vin, type, date, odometerKm, costAmount, currency, customLabel, notes, validity,
-                details, components, customFields, evidence, source, createdBy, periodId, documentKey, createdAt,
+        return new VehicleEvent(
+                id,
+                vin,
+                type,
+                date,
+                odometerKm,
+                costAmount,
+                currency,
+                customLabel,
+                notes,
+                validity,
+                details,
+                components,
+                customFields,
+                evidence,
+                source,
+                createdBy,
+                periodId,
+                documentKey,
+                createdAt,
                 when);
     }
 
@@ -113,14 +201,13 @@ public record VehicleEvent(
         LocalDate from = validity == null ? null : validity.validFrom();
         LocalDate until = validity == null ? null : validity.validUntil();
         return switch (type.rule().validity()) {
-            case NONE -> new EventFacts(type, date, odometerKm, costAmount, currency, customLabel, null, null,
-                    details);
-            case UNTIL_OPTIONAL, UNTIL_REQUIRED -> new EventFacts(type, date, odometerKm, costAmount, currency,
-                    customLabel, null, until, details);
-            case COMPUTED -> new EventFacts(type, date, odometerKm, costAmount, currency, customLabel, from, null,
-                    details);
-            case RANGE -> new EventFacts(type, date, odometerKm, costAmount, currency, customLabel, from, until,
-                    details);
+            case NONE -> new EventFacts(type, date, odometerKm, costAmount, currency, customLabel, null, null, details);
+            case UNTIL_OPTIONAL, UNTIL_REQUIRED ->
+                new EventFacts(type, date, odometerKm, costAmount, currency, customLabel, null, until, details);
+            case COMPUTED ->
+                new EventFacts(type, date, odometerKm, costAmount, currency, customLabel, from, null, details);
+            case RANGE ->
+                new EventFacts(type, date, odometerKm, costAmount, currency, customLabel, from, until, details);
         };
     }
 
@@ -129,7 +216,8 @@ public record VehicleEvent(
         return f.type() == now.type()
                 && Objects.equals(f.date(), now.date())
                 && Objects.equals(f.odometerKm(), now.odometerKm())
-                && f.costAmount() != null && now.costAmount() != null
+                && f.costAmount() != null
+                && now.costAmount() != null
                 && f.costAmount().compareTo(now.costAmount()) == 0
                 && Objects.equals(normaliseCurrency(f.currency()), now.currency())
                 && Objects.equals(trimToNull(f.customLabel()), now.customLabel())
@@ -141,14 +229,16 @@ public record VehicleEvent(
     /** Scan amounts compare by value, so 100 and 100.00 are the same labor. */
     private static boolean sameDetails(EventDetails a, EventDetails b) {
         if (a instanceof ScanDetails x && b instanceof ScanDetails y) {
-            if (!Objects.equals(x.serviceName(), y.serviceName()) || !sameAmount(x.labor(), y.labor())
+            if (!Objects.equals(x.serviceName(), y.serviceName())
+                    || !sameAmount(x.labor(), y.labor())
                     || x.parts().size() != y.parts().size()) {
                 return false;
             }
             for (int i = 0; i < x.parts().size(); i++) {
                 PartLine p = x.parts().get(i);
                 PartLine q = y.parts().get(i);
-                if (!Objects.equals(p.name(), q.name()) || !sameAmount(p.qty(), q.qty())
+                if (!Objects.equals(p.name(), q.name())
+                        || !sameAmount(p.qty(), q.qty())
                         || !sameAmount(p.price(), q.price())) {
                     return false;
                 }
@@ -162,8 +252,7 @@ public record VehicleEvent(
         return a == null ? b == null : b != null && a.compareTo(b) == 0;
     }
 
-    private record Checked(String currency, String customLabel, Validity validity) {
-    }
+    private record Checked(String currency, String customLabel, Validity validity) {}
 
     private static Checked check(EventFacts f, EventAnnotations a, boolean fromScan, Clock clock) {
         EventType type = f.type();
@@ -260,7 +349,8 @@ public record VehicleEvent(
                             "Valid until of " + f.type() + " is computed, do not send it");
                 }
                 // checkDetails ran first, so the details are the required RovinietaDetails.
-                yield new Validity(from, ((RovinietaDetails) f.details()).duration().endFor(from));
+                yield new Validity(
+                        from, ((RovinietaDetails) f.details()).duration().endFor(from));
             }
             case RANGE -> {
                 if (from == null || until == null) {
@@ -300,7 +390,7 @@ public record VehicleEvent(
     }
 
     private static Set<Component> sorted(Set<Component> components) {
-        EnumSet<Component> set = EnumSet.noneOf(Component.class);
+        Set<Component> set = EnumSet.noneOf(Component.class);
         if (components != null) {
             set.addAll(components);
         }

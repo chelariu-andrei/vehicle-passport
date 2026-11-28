@@ -29,10 +29,13 @@ public class OwnerDataExportAdapter implements OwnerDataExportPort {
 
     @Inject
     ListMyVehiclesUseCase vehicles;
+
     @Inject
     ListEventsByCreatorUseCase recorded;
+
     @Inject
     ListMyPassportsUseCase passports;
+
     @Inject
     ListFuelEntriesByCreatorUseCase fillUps;
 
@@ -41,12 +44,19 @@ public class OwnerDataExportAdapter implements OwnerDataExportPort {
         List<VehicleView> owned = vehicles.list(ownerId);
         // The events the user recorded, also on cars sold since; never those of the car's other owners.
         List<Map<String, Object>> events = recorded.listByCreator(ownerId).stream()
-                .map(c -> event(c.vin(), c.event())).toList();
+                .map(c -> event(c.vin(), c.event()))
+                .toList();
         // Like events: every fill-up the user recorded, also on cars sold since.
         List<Map<String, Object>> fuelEntries = fillUps.listByCreator(ownerId).stream()
-                .map(OwnerDataExportAdapter::fuelEntry).toList();
-        return new OwnedData(owned.stream().map(OwnerDataExportAdapter::vehicle).toList(), events,
-                passports.list(ownerId).stream().map(OwnerDataExportAdapter::passport).toList(), fuelEntries);
+                .map(OwnerDataExportAdapter::fuelEntry)
+                .toList();
+        return new OwnedData(
+                owned.stream().map(OwnerDataExportAdapter::vehicle).toList(),
+                events,
+                passports.list(ownerId).stream()
+                        .map(OwnerDataExportAdapter::passport)
+                        .toList(),
+                fuelEntries);
     }
 
     private static Map<String, Object> vehicle(VehicleView v) {
@@ -64,7 +74,7 @@ public class OwnerDataExportAdapter implements OwnerDataExportPort {
 
     private static Map<String, Object> appearance(AppearanceView a) {
         if (a == null) {
-            return null;
+            return null; // NOPMD ReturnEmptyCollectionRatherThanNull: absent is exported as JSON null, not {}
         }
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("bodyType", a.bodyType());
@@ -94,12 +104,18 @@ public class OwnerDataExportAdapter implements OwnerDataExportPort {
         m.put("validUntil", e.validUntil());
         m.put("details", details(e.details()));
         m.put("components", e.components() == null ? List.of() : e.components());
-        m.put("customFields", e.customFields() == null ? List.of() : e.customFields().stream().map(f -> {
-            Map<String, Object> field = new LinkedHashMap<>();
-            field.put("label", f.label());
-            field.put("value", f.value());
-            return field;
-        }).toList());
+        m.put(
+                "customFields",
+                e.customFields() == null
+                        ? List.of()
+                        : e.customFields().stream()
+                                .map(f -> {
+                                    Map<String, Object> field = new LinkedHashMap<>();
+                                    field.put("label", f.label());
+                                    field.put("value", f.value());
+                                    return field;
+                                })
+                                .toList());
         m.put("validityStatus", e.validityStatus());
         m.put("evidence", e.evidence());
         m.put("source", e.source());
@@ -111,20 +127,26 @@ public class OwnerDataExportAdapter implements OwnerDataExportPort {
     /** Flat like the API: scan details carry serviceName, parts and labor, the other kinds their own fields. */
     private static Map<String, Object> details(DetailsView d) {
         if (d == null) {
-            return null;
+            return null; // NOPMD ReturnEmptyCollectionRatherThanNull: absent is exported as JSON null, not {}
         }
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("kind", d.kind());
         switch (d.kind()) {
             case "SCAN" -> {
                 m.put("serviceName", d.serviceName());
-                m.put("parts", d.parts() == null ? List.of() : d.parts().stream().map(p -> {
-                    Map<String, Object> part = new LinkedHashMap<>();
-                    part.put("name", p.name());
-                    part.put("qty", p.qty());
-                    part.put("price", p.price());
-                    return part;
-                }).toList());
+                m.put(
+                        "parts",
+                        d.parts() == null
+                                ? List.of()
+                                : d.parts().stream()
+                                        .map(p -> {
+                                            Map<String, Object> part = new LinkedHashMap<>();
+                                            part.put("name", p.name());
+                                            part.put("qty", p.qty());
+                                            part.put("price", p.price());
+                                            return part;
+                                        })
+                                        .toList());
                 m.put("labor", d.labor());
             }
             case "INSURANCE" -> {
@@ -138,7 +160,7 @@ public class OwnerDataExportAdapter implements OwnerDataExportPort {
                 m.put("result", d.result());
             }
             case "SAFETY_EQUIPMENT" -> m.put("item", d.item());
-            default -> { }
+            default -> {}
         }
         return m;
     }

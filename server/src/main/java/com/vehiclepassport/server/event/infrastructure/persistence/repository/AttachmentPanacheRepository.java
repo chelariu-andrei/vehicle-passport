@@ -91,7 +91,8 @@ public class AttachmentPanacheRepository implements AttachmentRepositoryPort {
                     && sql.getMessage().contains(UPLOAD_HASH_INDEX)) {
                 return true;
             }
-            if (t.getCause() == t) {
+            Throwable next = t.getCause();
+            if (next == t) { // NOPMD CompareObjectsWithEquals: identity guards a self-referencing cause
                 break;
             }
         }

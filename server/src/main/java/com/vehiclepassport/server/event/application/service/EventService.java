@@ -203,7 +203,7 @@ public class EventService
     }
 
     private static <E extends Enum<E>> Set<E> filterValues(Class<E> type, List<String> raw, String what) {
-        EnumSet<E> out = EnumSet.noneOf(type);
+        Set<E> out = EnumSet.noneOf(type);
         if (raw == null) {
             return out;
         }

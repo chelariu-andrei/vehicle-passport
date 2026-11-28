@@ -11,18 +11,18 @@ import com.vehiclepassport.server.scan.application.port.in.SubmitScanUseCase;
 import com.vehiclepassport.server.scan.application.port.in.UploadedFile;
 import com.vehiclepassport.server.scan.application.port.out.ActiveOwnerPort;
 import com.vehiclepassport.server.scan.application.port.out.ConfirmedEvent;
-import com.vehiclepassport.server.scan.application.port.out.OwnedPeriod;
 import com.vehiclepassport.server.scan.application.port.out.DocumentStoragePort;
 import com.vehiclepassport.server.scan.application.port.out.EventSavePort;
+import com.vehiclepassport.server.scan.application.port.out.OwnedPeriod;
 import com.vehiclepassport.server.scan.application.port.out.ScanJobRepositoryPort;
 import com.vehiclepassport.server.scan.domain.exception.IllegalScanTransitionException;
 import com.vehiclepassport.server.scan.domain.exception.InvalidConfirmationException;
 import com.vehiclepassport.server.scan.domain.exception.ScanJobNotFoundException;
-import com.vehiclepassport.server.shared.error.DomainException;
-import com.vehiclepassport.server.shared.util.UploadPolicy;
 import com.vehiclepassport.server.scan.domain.model.ScanJob;
 import com.vehiclepassport.server.scan.domain.model.ScanStatus;
 import com.vehiclepassport.server.scan.domain.model.ScanWarning;
+import com.vehiclepassport.server.shared.error.DomainException;
+import com.vehiclepassport.server.shared.util.UploadPolicy;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -39,8 +39,8 @@ import java.util.List;
 import java.util.UUID;
 
 @ApplicationScoped
-public class ScanService implements SubmitScanUseCase, SubmitScanBatchUseCase, GetScanJobUseCase,
-        ConfirmScanUseCase, RejectScanUseCase {
+public class ScanService
+        implements SubmitScanUseCase, SubmitScanBatchUseCase, GetScanJobUseCase, ConfirmScanUseCase, RejectScanUseCase {
 
     private static final int HEAD_BYTES = 8;
     private static final int BUFFER_BYTES = 8192;
@@ -58,8 +58,13 @@ public class ScanService implements SubmitScanUseCase, SubmitScanBatchUseCase, G
     private final Clock clock;
 
     @Inject
-    public ScanService(ScanJobRepositoryPort jobs, DocumentStoragePort storage, ActiveOwnerPort owners,
-            EventSavePort events, ScanJobStateService state, Clock clock) {
+    public ScanService(
+            ScanJobRepositoryPort jobs,
+            DocumentStoragePort storage,
+            ActiveOwnerPort owners,
+            EventSavePort events,
+            ScanJobStateService state,
+            Clock clock) {
         this.jobs = jobs;
         this.storage = storage;
         this.owners = owners;
@@ -93,8 +98,8 @@ public class ScanService implements SubmitScanUseCase, SubmitScanBatchUseCase, G
     @Override
     @Transactional
     public ScanJobView get(UUID userId, UUID jobId) {
-        ScanJob job = jobs.findById(jobId).filter(j -> j.ownerId().equals(userId))
-                .orElseThrow(ScanJobNotFoundException::new);
+        ScanJob job =
+                jobs.findById(jobId).filter(j -> j.ownerId().equals(userId)).orElseThrow(ScanJobNotFoundException::new);
         if (ScanJobStateService.isInFlight(job.status()) && !owners.isPeriodOpen(job.periodId())) {
             job = jobs.findByIdForUpdate(jobId).orElseThrow(ScanJobNotFoundException::new);
             if (ScanJobStateService.isInFlight(job.status())) {
@@ -116,10 +121,24 @@ public class ScanService implements SubmitScanUseCase, SubmitScanBatchUseCase, G
             throw new InvalidConfirmationException("Valid until and ITP result are only allowed for an ITP");
         }
         ScanJob job = lockOwned(c.userId(), c.jobId(), "confirm");
-        UUID eventId = events.saveDocumented(new ConfirmedEvent(c.userId(), job.vin(), type, c.date(),
-                c.odometerKm(), c.total(), c.currency() == null ? DEFAULT_CURRENCY : c.currency(), c.notes(),
-                c.serviceName(), c.parts(), c.labor(), job.documentKey(), job.contentType(), job.sha256(),
-                job.sizeBytes(), c.validUntil(), c.itpResult()));
+        UUID eventId = events.saveDocumented(new ConfirmedEvent(
+                c.userId(),
+                job.vin(),
+                type,
+                c.date(),
+                c.odometerKm(),
+                c.total(),
+                c.currency() == null ? DEFAULT_CURRENCY : c.currency(),
+                c.notes(),
+                c.serviceName(),
+                c.parts(),
+                c.labor(),
+                job.documentKey(),
+                job.contentType(),
+                job.sha256(),
+                job.sizeBytes(),
+                c.validUntil(),
+                c.itpResult()));
         job.confirm();
         jobs.save(job);
         return eventId;
@@ -140,8 +159,8 @@ public class ScanService implements SubmitScanUseCase, SubmitScanBatchUseCase, G
      * separate transaction needs the same row.
      */
     private ScanJob lockOwned(UUID userId, UUID jobId, String action) {
-        ScanJob seen = jobs.findById(jobId).filter(j -> j.ownerId().equals(userId))
-                .orElseThrow(ScanJobNotFoundException::new);
+        ScanJob seen =
+                jobs.findById(jobId).filter(j -> j.ownerId().equals(userId)).orElseThrow(ScanJobNotFoundException::new);
         UUID period;
         try {
             period = owners.assertActiveOwner(seen.vin(), userId).periodId();
@@ -168,8 +187,17 @@ public class ScanService implements SubmitScanUseCase, SubmitScanBatchUseCase, G
         String key = "scans/" + vin + "/" + jobId;
         Hashed hashed = hash(file);
         storage.put(key, file.path(), file.contentType());
-        ScanJob job = new ScanJob(jobId, batchId, vin, userId, periodId, key, file.contentType(), hashed.sha256(),
-                hashed.size(), clock.instant());
+        ScanJob job = new ScanJob(
+                jobId,
+                batchId,
+                vin,
+                userId,
+                periodId,
+                key,
+                file.contentType(),
+                hashed.sha256(),
+                hashed.size(),
+                clock.instant());
         jobs.save(job);
         return job;
     }
@@ -196,8 +224,7 @@ public class ScanService implements SubmitScanUseCase, SubmitScanBatchUseCase, G
         long size = 0;
         try (InputStream in = Files.newInputStream(file.path())) {
             byte[] buffer = new byte[BUFFER_BYTES];
-            int n;
-            while ((n = in.read(buffer)) != -1) {
+            for (int n = in.read(buffer); n != -1; n = in.read(buffer)) {
                 digest.update(buffer, 0, n);
                 size += n;
             }
@@ -207,11 +234,13 @@ public class ScanService implements SubmitScanUseCase, SubmitScanBatchUseCase, G
         return new Hashed(HexFormat.of().formatHex(digest.digest()), size);
     }
 
-    private record Hashed(String sha256, long size) {
-    }
+    private record Hashed(String sha256, long size) {}
 
     private static ScanJobView toView(ScanJob job) {
-        return new ScanJobView(job.id(), job.status().name(), job.result(),
+        return new ScanJobView(
+                job.id(),
+                job.status().name(),
+                job.result(),
                 job.warnings().stream().map(ScanWarning::name).toList());
     }
 }

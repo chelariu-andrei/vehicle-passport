@@ -18,6 +18,7 @@ import java.time.LocalDate;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /** Not transactional on purpose: each state change is its own short transaction in ScanJobStateService. */
 @ApplicationScoped
@@ -31,8 +32,13 @@ public class ScanProcessingService implements ProcessScanJobsUseCase {
     private final Clock clock;
 
     @Inject
-    public ScanProcessingService(ScanJobStateService state, DocumentStoragePort storage,
-            ReceiptExtractionPort extraction, OdometerCheckPort odometer, ScanConfig config, Clock clock) {
+    public ScanProcessingService(
+            ScanJobStateService state,
+            DocumentStoragePort storage,
+            ReceiptExtractionPort extraction,
+            OdometerCheckPort odometer,
+            ScanConfig config,
+            Clock clock) {
         this.state = state;
         this.storage = storage;
         this.extraction = extraction;
@@ -67,7 +73,7 @@ public class ScanProcessingService implements ProcessScanJobsUseCase {
             state.recordFailure(job.id(), e.getMessage());
             return false;
         }
-        LinkedHashSet<ScanWarning> warnings = new LinkedHashSet<>(outcome.warnings());
+        Set<ScanWarning> warnings = new LinkedHashSet<>(outcome.warnings());
         warnings.addAll(validate(job, outcome));
         state.recordSuccess(job.id(), outcome.result(), List.copyOf(warnings));
         return true;

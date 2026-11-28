@@ -12,28 +12,28 @@
   <description>PMD rules for the server</description>
 
   <!-- errorprone: priority 2 -->
-  <rule ref="category/java/errorprone.xml/AssignmentInOperand"><priority>3</priority><!-- advisory until the existing findings are fixed --></rule>
+  <rule ref="category/java/errorprone.xml/AssignmentInOperand"><priority>2</priority></rule>
   <rule ref="category/java/errorprone.xml/AvoidBranchingStatementAsLastInLoop"><priority>2</priority></rule>
   <rule ref="category/java/errorprone.xml/AvoidDecimalLiteralsInBigDecimalConstructor"><priority>2</priority></rule>
-  <rule ref="category/java/errorprone.xml/AvoidInstanceofChecksInCatchClause"><priority>3</priority><!-- advisory until the existing findings are fixed --></rule>
+  <rule ref="category/java/errorprone.xml/AvoidInstanceofChecksInCatchClause"><priority>2</priority></rule>
   <rule ref="category/java/errorprone.xml/AvoidMultipleUnaryOperators"><priority>2</priority></rule>
   <rule ref="category/java/errorprone.xml/AvoidUsingOctalValues"><priority>2</priority></rule>
   <rule ref="category/java/errorprone.xml/BrokenNullCheck"><priority>2</priority></rule>
   <rule ref="category/java/errorprone.xml/UnusedReturnValue"><priority>2</priority></rule>
   <rule ref="category/java/errorprone.xml/ClassCastExceptionWithToArray"><priority>2</priority></rule>
-  <rule ref="category/java/errorprone.xml/CloseResource"><priority>3</priority><!-- advisory until the existing findings are fixed --></rule>
-  <rule ref="category/java/errorprone.xml/CompareObjectsWithEquals"><priority>3</priority><!-- advisory until the existing findings are fixed --></rule>
+  <rule ref="category/java/errorprone.xml/CloseResource"><priority>2</priority></rule>
+  <rule ref="category/java/errorprone.xml/CompareObjectsWithEquals"><priority>2</priority></rule>
   <rule ref="category/java/errorprone.xml/ComparisonWithNaN"><priority>2</priority></rule>
   <rule ref="category/java/errorprone.xml/DoNotCallGarbageCollectionExplicitly"><priority>2</priority></rule>
   <rule ref="category/java/errorprone.xml/DoNotExtendJavaLangThrowable"><priority>2</priority></rule>
-  <rule ref="category/java/errorprone.xml/EmptyCatchBlock"><priority>3</priority><!-- advisory until the existing findings are fixed --></rule>
+  <rule ref="category/java/errorprone.xml/EmptyCatchBlock"><priority>2</priority></rule>
   <rule ref="category/java/errorprone.xml/EqualsNull"><priority>2</priority></rule>
   <rule ref="category/java/errorprone.xml/ImplicitSwitchFallThrough"><priority>2</priority></rule>
   <rule ref="category/java/errorprone.xml/MissingStaticMethodInNonInstantiatableClass"><priority>2</priority></rule>
   <rule ref="category/java/errorprone.xml/NonStaticInitializer"><priority>2</priority></rule>
   <rule ref="category/java/errorprone.xml/OverrideBothEqualsAndHashcode"><priority>2</priority></rule>
   <rule ref="category/java/errorprone.xml/ProperCloneImplementation"><priority>2</priority></rule>
-  <rule ref="category/java/errorprone.xml/ReturnEmptyCollectionRatherThanNull"><priority>3</priority><!-- advisory until the existing findings are fixed --></rule>
+  <rule ref="category/java/errorprone.xml/ReturnEmptyCollectionRatherThanNull"><priority>2</priority></rule>
   <rule ref="category/java/errorprone.xml/ReturnFromFinallyBlock"><priority>2</priority></rule>
   <rule ref="category/java/errorprone.xml/SingleMethodSingleton"><priority>2</priority></rule>
   <rule ref="category/java/errorprone.xml/SuspiciousEqualsMethodName"><priority>2</priority></rule>
@@ -49,9 +49,9 @@
   <rule ref="category/java/bestpractices.xml/DefaultLabelNotLastInSwitch"><priority>2</priority></rule>
   <rule ref="category/java/bestpractices.xml/DoubleBraceInitialization"><priority>2</priority></rule>
   <rule ref="category/java/bestpractices.xml/ForLoopCanBeForeach"><priority>2</priority></rule>
-  <rule ref="category/java/bestpractices.xml/LooseCoupling"><priority>3</priority><!-- advisory until the existing findings are fixed --></rule>
+  <rule ref="category/java/bestpractices.xml/LooseCoupling"><priority>2</priority></rule>
   <rule ref="category/java/bestpractices.xml/MissingOverride"><priority>2</priority></rule>
-  <rule ref="category/java/bestpractices.xml/OneDeclarationPerLine"><priority>3</priority><!-- advisory until the existing findings are fixed --></rule>
+  <rule ref="category/java/bestpractices.xml/OneDeclarationPerLine"><priority>2</priority></rule>
   <rule ref="category/java/bestpractices.xml/PreserveStackTrace"><priority>2</priority></rule>
   <rule ref="category/java/bestpractices.xml/PrimitiveWrapperInstantiation"><priority>2</priority></rule>
   <rule ref="category/java/bestpractices.xml/SimplifiableTestAssertion"><priority>2</priority></rule>

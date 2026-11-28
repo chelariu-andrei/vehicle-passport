@@ -94,7 +94,7 @@ public class AttachmentService
     public AttachmentView add(UUID userId, String vin, UUID eventId, AttachmentUpload file) {
         OwnedPeriod owned = owners.assertActiveOwner(vin, userId);
         checkWritable(owned, eventId);
-        InputStream in = file.content();
+        InputStream in = file.content(); // NOPMD CloseResource: the request stream is owned and closed by the caller
         byte[] head = readHead(in);
         UploadPolicy.check(file.contentType(), file.declaredSize(), head);
         Path temp = createTemp();
@@ -124,11 +124,11 @@ public class AttachmentService
             try {
                 // A concurrent identical upload makes this throw DuplicateDocumentException (unique index).
                 attachments.save(attachment);
+            } catch (DuplicateDocumentException e) {
+                removeObject(attachment.storageKey(), e);
+                throw duplicate(owned, e.existingEventId(), e);
             } catch (RuntimeException e) {
                 removeObject(attachment.storageKey(), e);
-                if (e instanceof DuplicateDocumentException dup) {
-                    throw duplicate(owned, dup.existingEventId(), e);
-                }
                 throw e;
             }
             return toView(attachment);
@@ -309,8 +309,11 @@ public class AttachmentService
             out.write(head);
             size += head.length;
             byte[] buffer = new byte[BUFFER_BYTES];
-            int n;
-            while (size <= UploadPolicy.MAX_BYTES && (n = rest.read(buffer)) != -1) {
+            while (size <= UploadPolicy.MAX_BYTES) {
+                int n = rest.read(buffer);
+                if (n == -1) {
+                    break;
+                }
                 out.write(buffer, 0, n);
                 size += n;
             }

@@ -150,8 +150,10 @@ public class OcrHttpClient {
 
     /** Floats are widened outward, and a reversed pair is swapped, so one odd box cannot fail the whole page. */
     private static OcrBox box(List<Number> b) {
-        double x0 = b.get(0).doubleValue(), y0 = b.get(1).doubleValue();
-        double x1 = b.get(2).doubleValue(), y1 = b.get(3).doubleValue();
+        double x0 = b.get(0).doubleValue();
+        double y0 = b.get(1).doubleValue();
+        double x1 = b.get(2).doubleValue();
+        double y1 = b.get(3).doubleValue();
         if (!Double.isFinite(x0 + y0 + x1 + y1)) {
             throw new IllegalArgumentException("bad line");
         }
