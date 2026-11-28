@@ -49,8 +49,12 @@ import org.jboss.logging.Logger;
  * Attachments never change the event itself (its evidence stays as it is).
  */
 @ApplicationScoped
-public class AttachmentService implements AddAttachmentUseCase, ListAttachmentsUseCase, OpenAttachmentUseCase,
-        DeleteAttachmentUseCase, GetEventDocumentUseCase {
+public class AttachmentService
+        implements AddAttachmentUseCase,
+                ListAttachmentsUseCase,
+                OpenAttachmentUseCase,
+                DeleteAttachmentUseCase,
+                GetEventDocumentUseCase {
 
     public static final int MAX_PER_EVENT = 10;
 
@@ -66,8 +70,12 @@ public class AttachmentService implements AddAttachmentUseCase, ListAttachmentsU
     private final Clock clock;
 
     @Inject
-    public AttachmentService(EventRepositoryPort events, ActiveOwnerPort owners,
-            AttachmentRepositoryPort attachments, DocumentStoragePort storage, Clock clock) {
+    public AttachmentService(
+            EventRepositoryPort events,
+            ActiveOwnerPort owners,
+            AttachmentRepositoryPort attachments,
+            DocumentStoragePort storage,
+            Clock clock) {
         this.events = events;
         this.owners = owners;
         this.attachments = attachments;
@@ -97,11 +105,20 @@ public class AttachmentService implements AddAttachmentUseCase, ListAttachmentsU
             events.lockTimeline(owned.vin());
             checkWritable(owned, eventId);
             attachments.findLiveUploadByHash(owned.vin(), hashed.sha256()).ifPresent(existing -> {
-                throw duplicate(owned, existing.eventId());
+                throw duplicate(owned, existing.eventId(), null);
             });
             UUID id = UUID.randomUUID();
-            Attachment attachment = new Attachment(id, eventId, owned.vin(), hashed.sha256(), file.contentType(),
-                    hashed.size(), storageKey(owned.vin(), id), AttachmentKind.UPLOAD, userId, clock.instant(),
+            Attachment attachment = new Attachment(
+                    id,
+                    eventId,
+                    owned.vin(),
+                    hashed.sha256(),
+                    file.contentType(),
+                    hashed.size(),
+                    storageKey(owned.vin(), id),
+                    AttachmentKind.UPLOAD,
+                    userId,
+                    clock.instant(),
                     null);
             storage.put(attachment.storageKey(), temp, attachment.contentType());
             try {
@@ -110,7 +127,7 @@ public class AttachmentService implements AddAttachmentUseCase, ListAttachmentsU
             } catch (RuntimeException e) {
                 removeObject(attachment.storageKey(), e);
                 if (e instanceof DuplicateDocumentException dup) {
-                    throw duplicate(owned, dup.existingEventId());
+                    throw duplicate(owned, dup.existingEventId(), e);
                 }
                 throw e;
             }
@@ -128,7 +145,10 @@ public class AttachmentService implements AddAttachmentUseCase, ListAttachmentsU
         if (!owned.periodId().equals(event.periodId())) {
             throw new DocumentRestrictedException("The documents are restricted to the owner who added them");
         }
-        return attachments.liveFor(eventId).stream().map(this::withRealType).map(AttachmentService::toView).toList();
+        return attachments.liveFor(eventId).stream()
+                .map(this::withRealType)
+                .map(AttachmentService::toView)
+                .toList();
     }
 
     /**
@@ -157,7 +177,8 @@ public class AttachmentService implements AddAttachmentUseCase, ListAttachmentsU
     public EventDocument get(UUID userId, String vin, UUID eventId) {
         OwnedPeriod owned = owners.assertActiveOwner(vin, userId);
         VehicleEvent event = findEvent(owned, eventId);
-        Attachment first = attachments.liveFor(eventId).stream().findFirst()
+        Attachment first = attachments.liveFor(eventId).stream()
+                .findFirst()
                 .orElseThrow(() -> new EventNotFoundException("Event " + eventId + " has no document"));
         if (!owned.periodId().equals(event.periodId())) {
             throw new DocumentRestrictedException("The document is restricted to the owner who added it");
@@ -195,8 +216,18 @@ public class AttachmentService implements AddAttachmentUseCase, ListAttachmentsU
             LOG.warnf(e, "Could not determine the content type of attachment %s", a.id());
             return a;
         }
-        return new Attachment(a.id(), a.eventId(), a.vin(), a.sha256(), type, a.sizeBytes(), a.storageKey(),
-                a.kind(), a.createdBy(), a.createdAt(), a.deletedAt());
+        return new Attachment(
+                a.id(),
+                a.eventId(),
+                a.vin(),
+                a.sha256(),
+                type,
+                a.sizeBytes(),
+                a.storageKey(),
+                a.kind(),
+                a.createdBy(),
+                a.createdAt(),
+                a.deletedAt());
     }
 
     @Override
@@ -217,10 +248,12 @@ public class AttachmentService implements AddAttachmentUseCase, ListAttachmentsU
      * The 409 names the other event only when it belongs to the caller's own ownership period; a copy that sits in
      * a prior owner's event (or whose event is gone) gets the generic body, so nothing of theirs is revealed.
      */
-    private DuplicateDocumentException duplicate(OwnedPeriod owned, UUID existingEventId) {
-        boolean own = existingEventId != null && events.findActive(owned.vin(), existingEventId)
-                .map(e -> owned.periodId().equals(e.periodId())).orElse(false);
-        return new DuplicateDocumentException(own ? existingEventId : null);
+    private DuplicateDocumentException duplicate(OwnedPeriod owned, UUID existingEventId, Throwable cause) {
+        boolean own = existingEventId != null
+                && events.findActive(owned.vin(), existingEventId)
+                        .map(e -> owned.periodId().equals(e.periodId()))
+                        .orElse(false);
+        return new DuplicateDocumentException(own ? existingEventId : null, cause);
     }
 
     private void checkWritable(OwnedPeriod owned, UUID eventId) {
@@ -242,7 +275,8 @@ public class AttachmentService implements AddAttachmentUseCase, ListAttachmentsU
     }
 
     private Attachment findAttachment(UUID eventId, UUID attachmentId) {
-        return attachments.findLive(eventId, attachmentId)
+        return attachments
+                .findLive(eventId, attachmentId)
                 .orElseThrow(() -> new AttachmentNotFoundException("Attachment " + attachmentId + " not found"));
     }
 
@@ -331,10 +365,9 @@ public class AttachmentService implements AddAttachmentUseCase, ListAttachmentsU
     }
 
     private static AttachmentView toView(Attachment a) {
-        return new AttachmentView(a.id(), a.contentType(), a.sizeBytes(), a.sha256(), a.kind().name(),
-                a.createdAt());
+        return new AttachmentView(
+                a.id(), a.contentType(), a.sizeBytes(), a.sha256(), a.kind().name(), a.createdAt());
     }
 
-    private record Hashed(String sha256, long size) {
-    }
+    private record Hashed(String sha256, long size) {}
 }

@@ -40,9 +40,12 @@ public class OwnershipPanacheRepository implements OwnershipRepositoryPort {
 
     @Override
     public Optional<OwnershipPeriod> findOpen(Vin vin) {
-        return em.createQuery("from OwnershipPeriodEntity where vin = :vin and ownedTo is null",
-                        OwnershipPeriodEntity.class)
-                .setParameter("vin", vin.value()).getResultStream().findFirst().map(this::toDomain);
+        return em.createQuery(
+                        "from OwnershipPeriodEntity where vin = :vin and ownedTo is null", OwnershipPeriodEntity.class)
+                .setParameter("vin", vin.value())
+                .getResultStream()
+                .findFirst()
+                .map(this::toDomain);
     }
 
     @Override
@@ -52,16 +55,25 @@ public class OwnershipPanacheRepository implements OwnershipRepositoryPort {
 
     @Override
     public List<OwnershipPeriod> findOpenByOwner(UUID ownerId) {
-        return em.createQuery("from OwnershipPeriodEntity where ownerId = :owner and ownedTo is null "
-                        + "order by ownedFrom", OwnershipPeriodEntity.class)
-                .setParameter("owner", ownerId).getResultList().stream().map(this::toDomain).toList();
+        return em
+                .createQuery(
+                        "from OwnershipPeriodEntity where ownerId = :owner and ownedTo is null " + "order by ownedFrom",
+                        OwnershipPeriodEntity.class)
+                .setParameter("owner", ownerId)
+                .getResultList()
+                .stream()
+                .map(this::toDomain)
+                .toList();
     }
 
     @Override
     public long countOpenByOwner(UUID ownerId) {
-        return em.createQuery("select count(p) from OwnershipPeriodEntity p where p.ownerId = :owner "
-                        + "and p.ownedTo is null", Long.class)
-                .setParameter("owner", ownerId).getSingleResult();
+        return em.createQuery(
+                        "select count(p) from OwnershipPeriodEntity p where p.ownerId = :owner "
+                                + "and p.ownedTo is null",
+                        Long.class)
+                .setParameter("owner", ownerId)
+                .getSingleResult();
     }
 
     @Override
@@ -85,19 +97,29 @@ public class OwnershipPanacheRepository implements OwnershipRepositoryPort {
 
     @Override
     public Optional<OwnershipClaim> findPendingClaim(Vin vin, UUID claimantId) {
-        return em.createQuery("from OwnershipClaimEntity where vin = :vin and claimantId = :c and status = :s",
+        return em.createQuery(
+                        "from OwnershipClaimEntity where vin = :vin and claimantId = :c and status = :s",
                         OwnershipClaimEntity.class)
-                .setParameter("vin", vin.value()).setParameter("c", claimantId)
+                .setParameter("vin", vin.value())
+                .setParameter("c", claimantId)
                 .setParameter("s", ClaimStatus.PENDING.name())
-                .getResultStream().findFirst().map(this::toDomain);
+                .getResultStream()
+                .findFirst()
+                .map(this::toDomain);
     }
 
     @Override
     public List<OwnershipClaim> findPendingClaims(Vin vin) {
-        return em.createQuery("from OwnershipClaimEntity where vin = :vin and status = :s order by filedAt",
+        return em
+                .createQuery(
+                        "from OwnershipClaimEntity where vin = :vin and status = :s order by filedAt",
                         OwnershipClaimEntity.class)
-                .setParameter("vin", vin.value()).setParameter("s", ClaimStatus.PENDING.name())
-                .getResultList().stream().map(this::toDomain).toList();
+                .setParameter("vin", vin.value())
+                .setParameter("s", ClaimStatus.PENDING.name())
+                .getResultList()
+                .stream()
+                .map(this::toDomain)
+                .toList();
     }
 
     @Override
@@ -127,7 +149,7 @@ public class OwnershipPanacheRepository implements OwnershipRepositoryPort {
         } catch (PersistenceException e) {
             if (UniqueViolations.isUniqueViolation(e)) {
                 throw new ConcurrentOwnershipChangeException(
-                        "The ownership of this vehicle was changed concurrently; retry");
+                        "The ownership of this vehicle was changed concurrently; retry", e);
             }
             throw e;
         }
@@ -138,8 +160,8 @@ public class OwnershipPanacheRepository implements OwnershipRepositoryPort {
     }
 
     private OwnershipClaim toDomain(OwnershipClaimEntity e) {
-        return new OwnershipClaim(e.id, new Vin(e.vin), e.claimantId, ClaimStatus.valueOf(e.status), e.filedAt,
-                e.decidedAt);
+        return new OwnershipClaim(
+                e.id, new Vin(e.vin), e.claimantId, ClaimStatus.valueOf(e.status), e.filedAt, e.decidedAt);
     }
 
     @Override
@@ -147,13 +169,18 @@ public class OwnershipPanacheRepository implements OwnershipRepositoryPort {
         em.flush();
         em.createNativeQuery("update vehicle_passport.ownership_period set owner_id = :tombstone "
                         + "where owner_id = :owner")
-                .setParameter("tombstone", tombstone).setParameter("owner", ownerId).executeUpdate();
+                .setParameter("tombstone", tombstone)
+                .setParameter("owner", ownerId)
+                .executeUpdate();
         em.createNativeQuery("delete from vehicle_passport.ownership_claim "
                         + "where claimant_id = :owner and status = 'PENDING'")
-                .setParameter("owner", ownerId).executeUpdate();
+                .setParameter("owner", ownerId)
+                .executeUpdate();
         em.createNativeQuery("update vehicle_passport.ownership_claim set claimant_id = :tombstone "
                         + "where claimant_id = :owner")
-                .setParameter("tombstone", tombstone).setParameter("owner", ownerId).executeUpdate();
+                .setParameter("tombstone", tombstone)
+                .setParameter("owner", ownerId)
+                .executeUpdate();
         em.clear();
     }
 }

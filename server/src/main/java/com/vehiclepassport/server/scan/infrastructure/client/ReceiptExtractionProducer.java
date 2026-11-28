@@ -31,7 +31,7 @@ public class ReceiptExtractionProducer {
             try {
                 base = URI.create(ocr.baseUrl());
             } catch (IllegalArgumentException e) {
-                throw new IllegalArgumentException("scan.ocr.base-url must be an http(s) URL with a host");
+                throw new IllegalArgumentException("scan.ocr.base-url must be an http(s) URL with a host", e);
             }
             return new PaddleOcrExtractionAdapter(new OcrHttpClient(base, ocr.timeout()));
         }

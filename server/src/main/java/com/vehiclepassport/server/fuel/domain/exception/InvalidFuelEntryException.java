@@ -10,11 +10,15 @@ public class InvalidFuelEntryException extends DomainException {
         super(ErrorKind.UNPROCESSABLE, "invalid-fuel-entry", detail);
     }
 
-    private InvalidFuelEntryException(ErrorKind kind, String code, String detail) {
-        super(kind, code, detail);
+    private InvalidFuelEntryException(ErrorKind kind, String code, String detail, Throwable cause) {
+        super(kind, code, detail, cause);
     }
 
     public static InvalidFuelEntryException validation(String detail) {
-        return new InvalidFuelEntryException(ErrorKind.INVALID, "validation-failed", detail);
+        return validation(detail, null);
+    }
+
+    public static InvalidFuelEntryException validation(String detail, Throwable cause) {
+        return new InvalidFuelEntryException(ErrorKind.INVALID, "validation-failed", detail, cause);
     }
 }

@@ -25,17 +25,25 @@ public class SupabaseS3StorageAdapter implements DocumentStoragePort {
 
     @Override
     public void put(String key, byte[] content, String contentType) {
-        s3.putObject(PutObjectRequest.builder().bucket(config.bucket()).key(key).contentType(contentType).build(),
+        s3.putObject(
+                PutObjectRequest.builder()
+                        .bucket(config.bucket())
+                        .key(key)
+                        .contentType(contentType)
+                        .build(),
                 RequestBody.fromBytes(content));
     }
 
     @Override
     public byte[] read(String key) {
         try {
-            return s3.getObjectAsBytes(GetObjectRequest.builder().bucket(config.bucket()).key(key).build())
+            return s3.getObjectAsBytes(GetObjectRequest.builder()
+                            .bucket(config.bucket())
+                            .key(key)
+                            .build())
                     .asByteArray();
         } catch (NoSuchKeyException e) {
-            throw new PassportNotFoundException("The passport file is no longer available");
+            throw new PassportNotFoundException("The passport file is no longer available", e);
         }
     }
 }

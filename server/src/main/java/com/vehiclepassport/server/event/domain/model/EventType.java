@@ -13,8 +13,8 @@ public enum EventType {
     ITP(new TypeRule(OdometerRule.REQUIRED, ValidityRule.UNTIL_OPTIONAL, DetailsKind.ITP, false, false)),
     ROVINIETA(new TypeRule(OdometerRule.OPTIONAL, ValidityRule.COMPUTED, DetailsKind.ROVINIETA, true, false)),
     INSURANCE(new TypeRule(OdometerRule.OPTIONAL, ValidityRule.RANGE, DetailsKind.INSURANCE, true, false)),
-    SAFETY_EQUIPMENT(new TypeRule(OdometerRule.OPTIONAL, ValidityRule.UNTIL_REQUIRED, DetailsKind.SAFETY_EQUIPMENT,
-            true, false)),
+    SAFETY_EQUIPMENT(new TypeRule(
+            OdometerRule.OPTIONAL, ValidityRule.UNTIL_REQUIRED, DetailsKind.SAFETY_EQUIPMENT, true, false)),
     OTHER(new TypeRule(OdometerRule.OPTIONAL, ValidityRule.NONE, null, false, true)),
     ACCIDENT(new TypeRule(OdometerRule.REQUIRED, ValidityRule.NONE, null, false, false));
 
@@ -35,7 +35,7 @@ public enum EventType {
         try {
             return valueOf(raw.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            throw InvalidEventException.validation("Unknown event type: " + raw);
+            throw InvalidEventException.validation("Unknown event type: " + raw, e);
         }
     }
 }

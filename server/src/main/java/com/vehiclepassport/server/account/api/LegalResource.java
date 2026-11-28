@@ -23,12 +23,14 @@ public class LegalResource {
 
     @Inject
     ListLegalDocumentsUseCase listing;
+
     @Inject
     GetLegalDocumentUseCase getting;
 
     @GET
     public LegalDocumentsResponse list(@QueryParam("locale") String locale) {
-        return new LegalDocumentsResponse(listing.list(locale).stream().map(LegalResource::summary).toList());
+        return new LegalDocumentsResponse(
+                listing.list(locale).stream().map(LegalResource::summary).toList());
     }
 
     @GET
@@ -41,17 +43,26 @@ public class LegalResource {
         try {
             return LegalDocumentType.fromValue(type);
         } catch (ValidationFailedException e) {
-            throw new LegalDocumentNotFoundException("Unknown legal document type: " + type);
+            throw new LegalDocumentNotFoundException("Unknown legal document type: " + type, e);
         }
     }
 
     private static LegalDocumentSummaryDto summary(LegalDocument d) {
-        return new LegalDocumentSummaryDto(d.type().value(), d.version(), d.locale(), d.title(),
+        return new LegalDocumentSummaryDto(
+                d.type().value(),
+                d.version(),
+                d.locale(),
+                d.title(),
                 d.effectiveDate().toString());
     }
 
     private static LegalDocumentDto full(LegalDocument d) {
-        return new LegalDocumentDto(d.type().value(), d.version(), d.locale(), d.title(), d.bodyMarkdown(),
+        return new LegalDocumentDto(
+                d.type().value(),
+                d.version(),
+                d.locale(),
+                d.title(),
+                d.bodyMarkdown(),
                 d.effectiveDate().toString());
     }
 }

@@ -18,11 +18,15 @@ public class InvalidEventException extends DomainException {
         super(ErrorKind.UNPROCESSABLE, "invalid-event", detail);
     }
 
-    private InvalidEventException(ErrorKind kind, String code, String detail) {
-        super(kind, code, detail);
+    private InvalidEventException(ErrorKind kind, String code, String detail, Throwable cause) {
+        super(kind, code, detail, cause);
     }
 
     public static InvalidEventException validation(String detail) {
-        return new InvalidEventException(ErrorKind.INVALID, "validation-failed", detail);
+        return validation(detail, null);
+    }
+
+    public static InvalidEventException validation(String detail, Throwable cause) {
+        return new InvalidEventException(ErrorKind.INVALID, "validation-failed", detail, cause);
     }
 }

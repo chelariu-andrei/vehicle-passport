@@ -21,7 +21,7 @@ public class CurrentUser {
         try {
             return UUID.fromString(sub);
         } catch (IllegalArgumentException e) {
-            throw unauthorized();
+            throw new NotAuthorizedException("Bearer", e);
         }
     }
 

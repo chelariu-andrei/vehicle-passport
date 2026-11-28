@@ -19,7 +19,8 @@ public class SupabaseAdminClient implements IdentityAdminPort {
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
 
     private final SupabaseAdminConfig config;
-    private final HttpClient http = HttpClient.newBuilder().connectTimeout(TIMEOUT).build();
+    private final HttpClient http =
+            HttpClient.newBuilder().connectTimeout(TIMEOUT).build();
 
     @Inject
     public SupabaseAdminClient(SupabaseAdminConfig config) {
@@ -28,9 +29,12 @@ public class SupabaseAdminClient implements IdentityAdminPort {
 
     @Override
     public void deleteUser(UUID userId) {
-        String key = config.serviceRoleKey().filter(k -> !k.isBlank())
+        String key = config.serviceRoleKey()
+                .filter(k -> !k.isBlank())
                 .orElseThrow(() -> new IllegalStateException("SUPABASE_SERVICE_ROLE_KEY is not configured"));
-        String base = config.url().endsWith("/") ? config.url().substring(0, config.url().length() - 1) : config.url();
+        String base = config.url().endsWith("/")
+                ? config.url().substring(0, config.url().length() - 1)
+                : config.url();
         HttpRequest request = HttpRequest.newBuilder(URI.create(base + "/auth/v1/admin/users/" + userId))
                 .timeout(TIMEOUT)
                 .header("apikey", key)
@@ -41,10 +45,11 @@ public class SupabaseAdminClient implements IdentityAdminPort {
         try {
             status = http.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
         } catch (IOException e) {
-            throw new IllegalStateException("Supabase admin call failed: " + e.getClass().getSimpleName());
+            throw new IllegalStateException(
+                    "Supabase admin call failed: " + e.getClass().getSimpleName(), e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new IllegalStateException("Supabase admin call interrupted");
+            throw new IllegalStateException("Supabase admin call interrupted", e);
         }
         if (status == 404 || (status >= 200 && status < 300)) {
             return;

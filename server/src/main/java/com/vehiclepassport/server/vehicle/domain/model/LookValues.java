@@ -5,8 +5,7 @@ import com.vehiclepassport.server.vehicle.domain.exception.InvalidVehicleDataExc
 /** Strict parsing for the look enums: exact contract spelling only, null stays null. */
 final class LookValues {
 
-    private LookValues() {
-    }
+    private LookValues() {}
 
     static <E extends Enum<E>> E parse(Class<E> type, String raw, String field) {
         if (raw == null) {
@@ -15,7 +14,7 @@ final class LookValues {
         try {
             return Enum.valueOf(type, raw);
         } catch (IllegalArgumentException e) {
-            throw new InvalidVehicleDataException("unknown " + field + ": " + raw);
+            throw new InvalidVehicleDataException("unknown " + field + ": " + raw, e);
         }
     }
 }

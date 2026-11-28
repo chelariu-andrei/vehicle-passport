@@ -35,7 +35,9 @@ public class VehiclePanacheRepository implements VehicleRepositoryPort, PanacheR
             return List.of();
         }
         List<String> values = vins.stream().map(Vin::value).toList();
-        return list("vin in ?1 order by vin", values).stream().map(VehiclePanacheRepository::toDomain).toList();
+        return list("vin in ?1 order by vin", values).stream()
+                .map(VehiclePanacheRepository::toDomain)
+                .toList();
     }
 
     @Override
@@ -65,18 +67,24 @@ public class VehiclePanacheRepository implements VehicleRepositoryPort, PanacheR
             flush();
         } catch (PersistenceException e) {
             if (UniqueViolations.isUniqueViolation(e)) {
-                throw new ConcurrentOwnershipChangeException("The vehicle was registered concurrently; retry");
+                throw new ConcurrentOwnershipChangeException("The vehicle was registered concurrently; retry", e);
             }
             throw e;
         }
     }
 
     private static Vehicle toDomain(VehicleEntity e) {
-        Appearance look = new Appearance(BodyType.parse(e.bodyType), PaintColor.parse(e.paintColor), e.paintHex,
-                PaintFinish.parse(e.paintFinish), WheelStyle.parse(e.wheelStyle), RimColor.parse(e.rimColor),
-                GlassTint.parse(e.glassTint), e.contrastRoof);
-        return new Vehicle(new Vin(e.vin), e.make, e.model, e.engine, e.year, Fuel.parse(e.fuel),
-                Plate.ofNullable(e.plate), look);
+        Appearance look = new Appearance(
+                BodyType.parse(e.bodyType),
+                PaintColor.parse(e.paintColor),
+                e.paintHex,
+                PaintFinish.parse(e.paintFinish),
+                WheelStyle.parse(e.wheelStyle),
+                RimColor.parse(e.rimColor),
+                GlassTint.parse(e.glassTint),
+                e.contrastRoof);
+        return new Vehicle(
+                new Vin(e.vin), e.make, e.model, e.engine, e.year, Fuel.parse(e.fuel), Plate.ofNullable(e.plate), look);
     }
 
     private static String name(Enum<?> value) {

@@ -28,16 +28,22 @@ public record TimelineCursor(TimelineOrder order, LocalDate date, Instant create
             String raw = new String(Base64.getUrlDecoder().decode(cursor), StandardCharsets.UTF_8);
             String[] parts = raw.split("[|]", -1);
             if (parts.length == 3) {
-                decoded = new TimelineCursor(TimelineOrder.ASC, LocalDate.parse(parts[0]), Instant.parse(parts[1]),
+                decoded = new TimelineCursor(
+                        TimelineOrder.ASC,
+                        LocalDate.parse(parts[0]),
+                        Instant.parse(parts[1]),
                         UUID.fromString(parts[2]));
             } else if (parts.length == 4) {
-                decoded = new TimelineCursor(TimelineOrder.valueOf(parts[0]), LocalDate.parse(parts[1]),
-                        Instant.parse(parts[2]), UUID.fromString(parts[3]));
+                decoded = new TimelineCursor(
+                        TimelineOrder.valueOf(parts[0]),
+                        LocalDate.parse(parts[1]),
+                        Instant.parse(parts[2]),
+                        UUID.fromString(parts[3]));
             } else {
                 throw new InvalidCursorException("Cursor is malformed");
             }
         } catch (IllegalArgumentException | DateTimeException e) {
-            throw new InvalidCursorException("Cursor is malformed");
+            throw new InvalidCursorException("Cursor is malformed", e);
         }
         if (decoded.order() != expected) {
             throw new InvalidCursorException("Cursor was issued for a different order");

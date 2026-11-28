@@ -8,4 +8,8 @@ public class ConcurrentOwnershipChangeException extends DomainException {
     public ConcurrentOwnershipChangeException(String detail) {
         super(ErrorKind.CONFLICT, "ownership-conflict", detail);
     }
+
+    public ConcurrentOwnershipChangeException(String detail, Throwable cause) {
+        super(ErrorKind.CONFLICT, "ownership-conflict", detail, cause);
+    }
 }

@@ -10,9 +10,17 @@ public class DuplicateDocumentException extends DomainException {
 
     /** existingEventId is null only when the other copy vanished before it could be looked up. */
     public DuplicateDocumentException(UUID existingEventId) {
-        super(ErrorKind.CONFLICT, "duplicate-document", existingEventId == null
-                ? "This document is already attached to another event"
-                : "This document is already attached to event " + existingEventId);
+        this(existingEventId, null);
+    }
+
+    public DuplicateDocumentException(UUID existingEventId, Throwable cause) {
+        super(
+                ErrorKind.CONFLICT,
+                "duplicate-document",
+                existingEventId == null
+                        ? "This document is already attached to another event"
+                        : "This document is already attached to event " + existingEventId,
+                cause);
         this.existingEventId = existingEventId;
     }
 

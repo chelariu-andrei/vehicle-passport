@@ -30,8 +30,8 @@ import java.util.UUID;
 @ApplicationScoped
 public class FuelEntryPanacheRepository implements FuelEntryRepositoryPort {
 
-    private static final String LIVE = "from FuelEntryEntity e where e.vin = :vin and e.periodId = :period"
-            + " and e.deletedAt is null";
+    private static final String LIVE =
+            "from FuelEntryEntity e where e.vin = :vin and e.periodId = :period" + " and e.deletedAt is null";
 
     @Inject
     EntityManager em;
@@ -69,7 +69,8 @@ public class FuelEntryPanacheRepository implements FuelEntryRepositoryPort {
         entity.unitPrice = entry.unitPrice();
         entity.currency = entry.currency();
         entity.grade = entry.grade() == null ? null : entry.grade().name();
-        entity.chargeType = entry.chargeType() == null ? null : entry.chargeType().name();
+        entity.chargeType =
+                entry.chargeType() == null ? null : entry.chargeType().name();
         entity.station = entry.station();
         entity.note = entry.note();
         entity.fullTank = entry.fullTank();
@@ -85,30 +86,43 @@ public class FuelEntryPanacheRepository implements FuelEntryRepositoryPort {
     @Override
     public Optional<FuelEntry> find(String vin, UUID periodId, UUID id) {
         return em.createQuery(LIVE + " and e.id = :id", FuelEntryEntity.class)
-                .setParameter("vin", vin).setParameter("period", periodId).setParameter("id", id)
-                .getResultStream().findFirst().map(FuelEntryPanacheRepository::toDomain);
+                .setParameter("vin", vin)
+                .setParameter("period", periodId)
+                .setParameter("id", id)
+                .getResultStream()
+                .findFirst()
+                .map(FuelEntryPanacheRepository::toDomain);
     }
 
     @Override
     public List<FuelEntry> all(String vin, UUID periodId) {
         return em.createQuery(LIVE + " order by e.entryDate, e.odometerKm, e.createdAt, e.id", FuelEntryEntity.class)
-                .setParameter("vin", vin).setParameter("period", periodId)
-                .getResultStream().map(FuelEntryPanacheRepository::toDomain).toList();
+                .setParameter("vin", vin)
+                .setParameter("period", periodId)
+                .getResultStream()
+                .map(FuelEntryPanacheRepository::toDomain)
+                .toList();
     }
 
     @Override
     public Page page(String vin, UUID periodId, String cursor, int limit) {
         Cursor after = cursor == null || cursor.isBlank() ? null : Cursor.decode(cursor);
-        String where = after == null ? "" : " and (e.entryDate < :d or (e.entryDate = :d and (e.odometerKm < :km"
-                + " or (e.odometerKm = :km and e.id < :id))))";
+        String where = after == null
+                ? ""
+                : " and (e.entryDate < :d or (e.entryDate = :d and (e.odometerKm < :km"
+                        + " or (e.odometerKm = :km and e.id < :id))))";
         TypedQuery<FuelEntryEntity> query = em.createQuery(
-                        LIVE + where + " order by e.entryDate desc, e.odometerKm desc, e.id desc", FuelEntryEntity.class)
-                .setParameter("vin", vin).setParameter("period", periodId);
+                        LIVE + where + " order by e.entryDate desc, e.odometerKm desc, e.id desc",
+                        FuelEntryEntity.class)
+                .setParameter("vin", vin)
+                .setParameter("period", periodId);
         if (after != null) {
             query.setParameter("d", after.date()).setParameter("km", after.km()).setParameter("id", after.id());
         }
-        List<FuelEntry> fetched = query.setMaxResults(limit + 1).getResultStream()
-                .map(FuelEntryPanacheRepository::toDomain).toList();
+        List<FuelEntry> fetched = query.setMaxResults(limit + 1)
+                .getResultStream()
+                .map(FuelEntryPanacheRepository::toDomain)
+                .toList();
         if (fetched.size() <= limit) {
             return new Page(fetched, null);
         }
@@ -128,10 +142,12 @@ public class FuelEntryPanacheRepository implements FuelEntryRepositoryPort {
 
     @Override
     public List<FuelEntry> allByCreator(UUID createdBy) {
-        return em.createQuery("from FuelEntryEntity e where e.createdBy = :by and e.deletedAt is null",
-                        FuelEntryEntity.class)
+        return em.createQuery(
+                        "from FuelEntryEntity e where e.createdBy = :by and e.deletedAt is null", FuelEntryEntity.class)
                 .setParameter("by", createdBy)
-                .getResultStream().map(FuelEntryPanacheRepository::toDomain).toList();
+                .getResultStream()
+                .map(FuelEntryPanacheRepository::toDomain)
+                .toList();
     }
 
     @Override
@@ -142,11 +158,25 @@ public class FuelEntryPanacheRepository implements FuelEntryRepositoryPort {
     }
 
     private static FuelEntry toDomain(FuelEntryEntity e) {
-        return new FuelEntry(e.id, e.vin, e.periodId, e.createdBy, e.entryDate, e.odometerKm,
-                FuelEntryType.valueOf(e.fuelType), e.quantity, e.total, e.unitPrice, e.currency,
+        return new FuelEntry(
+                e.id,
+                e.vin,
+                e.periodId,
+                e.createdBy,
+                e.entryDate,
+                e.odometerKm,
+                FuelEntryType.valueOf(e.fuelType),
+                e.quantity,
+                e.total,
+                e.unitPrice,
+                e.currency,
                 e.grade == null ? null : FuelGrade.valueOf(e.grade),
-                e.chargeType == null ? null : ChargeType.valueOf(e.chargeType), e.station, e.note, e.fullTank,
-                e.missedPrevious, e.createdAt);
+                e.chargeType == null ? null : ChargeType.valueOf(e.chargeType),
+                e.station,
+                e.note,
+                e.fullTank,
+                e.missedPrevious,
+                e.createdAt);
     }
 
     /** Postgres keeps microseconds; truncating here keeps comparisons identical in memory and in the table. */
@@ -171,7 +201,7 @@ public class FuelEntryPanacheRepository implements FuelEntryRepositoryPort {
                 }
                 return new Cursor(LocalDate.parse(parts[0]), Integer.parseInt(parts[1]), UUID.fromString(parts[2]));
             } catch (RuntimeException e) {
-                throw InvalidFuelEntryException.validation("Malformed cursor");
+                throw InvalidFuelEntryException.validation("Malformed cursor", e);
             }
         }
     }

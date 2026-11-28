@@ -52,7 +52,7 @@
   <rule ref="category/java/bestpractices.xml/LooseCoupling"><priority>3</priority><!-- advisory until the existing findings are fixed --></rule>
   <rule ref="category/java/bestpractices.xml/MissingOverride"><priority>2</priority></rule>
   <rule ref="category/java/bestpractices.xml/OneDeclarationPerLine"><priority>3</priority><!-- advisory until the existing findings are fixed --></rule>
-  <rule ref="category/java/bestpractices.xml/PreserveStackTrace"><priority>3</priority><!-- advisory until the existing findings are fixed --></rule>
+  <rule ref="category/java/bestpractices.xml/PreserveStackTrace"><priority>2</priority></rule>
   <rule ref="category/java/bestpractices.xml/PrimitiveWrapperInstantiation"><priority>2</priority></rule>
   <rule ref="category/java/bestpractices.xml/SimplifiableTestAssertion"><priority>2</priority></rule>
   <rule ref="category/java/bestpractices.xml/NonExhaustiveSwitch"><priority>2</priority></rule>
