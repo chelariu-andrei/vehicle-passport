@@ -21,7 +21,7 @@ public class CurrentUser {
         try {
             return UUID.fromString(sub);
         } catch (IllegalArgumentException e) {
-            throw new NotAuthorizedException("Bearer", e);
+            throw unauthorized(); // NOPMD PreserveStackTrace: the cause message embeds the raw sub claim
         }
     }
 

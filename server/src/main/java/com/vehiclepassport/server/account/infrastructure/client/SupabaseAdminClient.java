@@ -45,11 +45,12 @@ public class SupabaseAdminClient implements IdentityAdminPort {
         try {
             status = http.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
         } catch (IOException e) {
-            throw new IllegalStateException(
-                    "Supabase admin call failed: " + e.getClass().getSimpleName(), e);
+            throw new IllegalStateException( // NOPMD PreserveStackTrace: IOException message holds the user-id URL
+                    "Supabase admin call failed: " + e.getClass().getSimpleName());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new IllegalStateException("Supabase admin call interrupted", e);
+            throw new IllegalStateException( // NOPMD PreserveStackTrace: cause kept out of logs, as before
+                    "Supabase admin call interrupted");
         }
         if (status == 404 || (status >= 200 && status < 300)) {
             return;

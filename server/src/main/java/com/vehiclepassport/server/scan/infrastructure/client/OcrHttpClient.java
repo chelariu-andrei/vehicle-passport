@@ -59,7 +59,8 @@ public class OcrHttpClient {
         try {
             this.endpoint = URI.create((base.endsWith("/") ? base.substring(0, base.length() - 1) : base) + "/ocr");
         } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("scan.ocr.base-url must be an http(s) URL with a host", e);
+            throw new IllegalArgumentException( // NOPMD PreserveStackTrace: cause message embeds the configured URL
+                    "scan.ocr.base-url must be an http(s) URL with a host");
         }
         this.timeout = timeout;
         this.http =
