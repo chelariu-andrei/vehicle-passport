@@ -78,6 +78,24 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+  quality:
+    name: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0 # Spotless ratchetFrom origin/master needs the history
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+          cache-dependency-path: server/pom.xml
+      - name: Format (changed files), Checkstyle, Error Prone
+        run: mvn -Pquality verify -DskipTests
+
   integration-tests:
     name: integration-tests
     runs-on: ubuntu-latest
