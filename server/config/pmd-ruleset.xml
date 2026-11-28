@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Quality Gate default PMD preset, derived from PMD's quickstart ruleset.
+  PMD rules for the server, derived from PMD's quickstart ruleset.
   Rule names validated against PMD 7.29.0 (no deprecated names; rules scheduled for removal replaced by successors).
   errorprone and bestpractices rules: priority 2 (MAJOR, gates).
   codestyle and design rules: priority 3 (MINOR, advisory).
 -->
-<ruleset name="quality-gate-default"
+<ruleset name="server"
          xmlns="http://pmd.sourceforge.net/ruleset/2.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://pmd.sourceforge.net/ruleset/2.0.0 https://pmd.sourceforge.io/ruleset_2_0_0.xsd">
-  <description>Quality Gate default preset</description>
+  <description>PMD rules for the server</description>
 
   <!-- errorprone: priority 2 -->
   <rule ref="category/java/errorprone.xml/AssignmentInOperand"><priority>3</priority><!-- advisory until the existing findings are fixed --></rule>

@@ -238,7 +238,7 @@
         </plugins>
       </build>
     </profile>
-    <!-- Mutation testing, run by .github/workflows/server-tests.yml (separate from the Quality Gate).
+    <!-- Mutation testing, run by .github/workflows/server-tests.yml.
          mvn -Pmutation test-compile org.pitest:pitest-maven:mutationCoverage [-DtargetClasses=...] -->
     <profile>
       <id>mutation</id>

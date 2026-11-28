@@ -129,13 +129,21 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
-      - name: Known vulnerabilities in server/pom.xml (osv-scanner)
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+          cache-dependency-path: server/pom.xml
+      - name: Known vulnerabilities in the resolved dependency tree (CycloneDX SBOM + osv-scanner)
+        # pom.xml alone lacks the versions that come from the Quarkus and AWS BOMs; the SBOM has them all.
         run: |
           set -euo pipefail
+          mvn -B -ntp -f server/pom.xml org.cyclonedx:cyclonedx-maven-plugin:2.9.3:makeAggregateBom -DoutputFormat=json -Dcyclonedx.skipAttach=true
           curl -fsSL -o "$RUNNER_TEMP/osv-scanner" "https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64"
           echo "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8  $RUNNER_TEMP/osv-scanner" | sha256sum -c -
           chmod +x "$RUNNER_TEMP/osv-scanner"
-          "$RUNNER_TEMP/osv-scanner" scan source --lockfile server/pom.xml
+          "$RUNNER_TEMP/osv-scanner" scan source --sbom=server/target/bom.json
 
   integration-tests:
     name: integration-tests
