@@ -1,16 +1,16 @@
 name: server-tests
 
-# Backend pipeline: static quality checks, contract and dependency checks, and the tests:
-#   quality            Spotless (Palantir) on changed files, Checkstyle, PMD, SpotBugs + FindSecBugs, Error Prone
-#   contract           oasdiff: breaking changes in contracts/openapi.yaml against the base
-#   dependencies       osv-scanner on server/pom.xml
-#   unit-tests         surefire unit tests + the ArchUnit architecture tests
-#   integration-tests  failsafe *IT tests (Quarkus, Dev Services Postgres, Testcontainers), except the Cucumber suite
-#   behaviour          Cucumber scenarios (BehaviourIT) + a check that every API feature has scenarios
-#   mutation           PIT on the unit tests, only for the classes the PR changes (all classes on a schedule or by hand)
-# Each job leaves its report in three places: the job summary of the run, a Check run of its own in the pull
-# request's "Checks" tab ("Report: <name>", with annotations on failing tests or surviving mutants) and an artifact.
-# Not required checks yet; add the job names as required once they have been green for a while.
+# Backend pipeline for pull requests (server/** and contracts/**). Every job reports in the job summary, the
+# pull request's "Checks" tab and an artifact. Not required checks yet; add the job names once they have been green.
+#
+#   Static checks    quality       Spotless (Palantir), Checkstyle, Error Prone, PMD, SpotBugs + FindSecBugs, one step each
+#                    contract      oasdiff: breaking changes in contracts/openapi.yaml against the base
+#                    dependencies  osv-scanner on the resolved dependency tree
+#   Build and tests  build         package the app (Quarkus fast-jar) and build the server Docker image (not pushed)
+#                    unit-tests    surefire unit tests + the ArchUnit architecture tests
+#                    integration-tests  failsafe *IT tests (Quarkus, Dev Services Postgres, Testcontainers), not Cucumber
+#                    behaviour     Cucumber scenarios (BehaviourIT) + every API feature must have scenarios
+#                    mutation      PIT on the unit tests, only for the classes the PR changes (all on a schedule)
 
 on:
   pull_request:
@@ -96,8 +96,16 @@ jobs:
           java-version: "25"
           cache: maven
           cache-dependency-path: server/pom.xml
-      - name: Format (changed files), Checkstyle, Error Prone
-        run: mvn -Pquality verify -DskipTests
+      - name: Spotless (Palantir format, files changed since master)
+        run: mvn -Pquality spotless:check
+      - name: Checkstyle
+        run: mvn -Pquality checkstyle:check
+      - name: Error Prone (compiles main and test sources)
+        run: mvn -Pquality test-compile
+      - name: PMD
+        run: mvn -Pquality compile pmd:pmd pmd:check
+      - name: SpotBugs + FindSecBugs
+        run: mvn -Pquality compile spotbugs:check
 
   contract:
     name: contract
@@ -144,6 +152,37 @@ jobs:
           echo "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8  $RUNNER_TEMP/osv-scanner" | sha256sum -c -
           chmod +x "$RUNNER_TEMP/osv-scanner"
           "$RUNNER_TEMP/osv-scanner" scan source --sbom=server/target/bom.json
+
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+          cache-dependency-path: server/pom.xml
+      - name: Package the app
+        run: mvn package -DskipTests
+      - name: Build the server image (not pushed)
+        run: docker build -f server/Dockerfile -t vehicle-passport-server:${{ github.sha }} server
+      - name: Image size in the summary
+        run: |
+          {
+            echo "### Server image"
+            docker image ls vehicle-passport-server --format '`{{.Repository}}:{{.Tag}}` {{.Size}}'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: quarkus-app
+          path: server/target/quarkus-app
+          retention-days: 14
+          if-no-files-found: error
 
   integration-tests:
     name: integration-tests
