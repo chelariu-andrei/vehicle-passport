@@ -1,9 +1,0 @@
-{
-  "name" : "Quality Gate (CI)",
-  "head_sha" : "head1",
-  "status" : "in_progress",
-  "output" : {
-    "title" : "Quality Gate: FAILED",
-    "summary" : "Quality Gate (CI) is running."
-  }
-}

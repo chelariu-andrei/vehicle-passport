@@ -1,7 +1,5 @@
-# Gate-defining paths: a PR cannot weaken its own gate without owner review.
+# Gate-defining paths: a PR cannot weaken its own checks without owner review.
 # Pair with branch protection "Require review from Code Owners".
-/.github/workflows/    @chelariu-andrei
-/.quality.yml          @chelariu-andrei
-/quality-gate/presets/ @chelariu-andrei
-/quality-gate/runner/  @chelariu-andrei
-/quality-gate/ci/      @chelariu-andrei
+/.github/workflows/ @chelariu-andrei
+/server/config/     @chelariu-andrei
+/server/pom.xml     @chelariu-andrei

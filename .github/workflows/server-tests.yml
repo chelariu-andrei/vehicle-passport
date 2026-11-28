@@ -1,13 +1,16 @@
 name: server-tests
 
-# Backend test pipeline, separate from the Quality Gate (it measures code, this runs and probes the tests):
+# Backend pipeline: static quality checks, contract and dependency checks, and the tests:
+#   quality            Spotless (Palantir) on changed files, Checkstyle, PMD, SpotBugs + FindSecBugs, Error Prone
+#   contract           oasdiff: breaking changes in contracts/openapi.yaml against the base
+#   dependencies       osv-scanner on server/pom.xml
 #   unit-tests         surefire unit tests + the ArchUnit architecture tests
 #   integration-tests  failsafe *IT tests (Quarkus, Dev Services Postgres, Testcontainers), except the Cucumber suite
 #   behaviour          Cucumber scenarios (BehaviourIT) + a check that every API feature has scenarios
 #   mutation           PIT on the unit tests, only for the classes the PR changes (all classes on a schedule or by hand)
 # Each job leaves its report in three places: the job summary of the run, a Check run of its own in the pull
 # request's "Checks" tab ("Report: <name>", with annotations on failing tests or surviving mutants) and an artifact.
-# Not a required check yet; add the job names as required once they have been green for a while.
+# Not required checks yet; add the job names as required once they have been green for a while.
 
 on:
   pull_request:
@@ -95,6 +98,44 @@ jobs:
           cache-dependency-path: server/pom.xml
       - name: Format (changed files), Checkstyle, Error Prone
         run: mvn -Pquality verify -DskipTests
+
+  contract:
+    name: contract
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Breaking changes in contracts/openapi.yaml (oasdiff)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          f=oasdiff_1.41.0_linux_amd64.tar.gz
+          curl -fsSL -o "$RUNNER_TEMP/$f" "https://github.com/oasdiff/oasdiff/releases/download/v1.41.0/$f"
+          echo "96365453163118e6503eb71742643d9ee67f91aedbaadd1a1ce9c6213e3b71c7  $RUNNER_TEMP/$f" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$f" -C "$RUNNER_TEMP" oasdiff
+          git show "$BASE_SHA:contracts/openapi.yaml" > "$RUNNER_TEMP/base.yaml"
+          "$RUNNER_TEMP/oasdiff" breaking "$RUNNER_TEMP/base.yaml" contracts/openapi.yaml --fail-on ERR
+
+  dependencies:
+    name: dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Known vulnerabilities in server/pom.xml (osv-scanner)
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/osv-scanner" "https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64"
+          echo "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8  $RUNNER_TEMP/osv-scanner" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/osv-scanner"
+          "$RUNNER_TEMP/osv-scanner" scan source --lockfile server/pom.xml
 
   integration-tests:
     name: integration-tests

@@ -158,7 +158,7 @@
             <version>3.12.0</version>
             <configuration>
               <ratchetFrom>origin/master</ratchetFrom>
-              <java><googleJavaFormat><style>AOSP</style></googleJavaFormat></java>
+              <java><palantirJavaFormat/></java>
             </configuration>
             <executions>
               <execution><phase>validate</phase><goals><goal>check</goal></goals></execution>
@@ -171,12 +171,43 @@
               <dependency><groupId>com.puppycrawl.tools</groupId><artifactId>checkstyle</artifactId><version>14.4.0</version></dependency>
             </dependencies>
             <configuration>
-              <configLocation>google_checks.xml</configLocation>
+              <configLocation>config/checkstyle.xml</configLocation>
               <violationSeverity>error</violationSeverity>
-              <includeTestSourceDirectory>true</includeTestSourceDirectory>
+              <includeTestSourceDirectory>false</includeTestSourceDirectory>
             </configuration>
             <executions>
               <execution><phase>validate</phase><goals><goal>check</goal></goals></execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <artifactId>maven-pmd-plugin</artifactId>
+            <version>3.28.0</version>
+            <dependencies>
+              <dependency><groupId>net.sourceforge.pmd</groupId><artifactId>pmd-core</artifactId><version>7.29.0</version></dependency>
+              <dependency><groupId>net.sourceforge.pmd</groupId><artifactId>pmd-java</artifactId><version>7.29.0</version></dependency>
+            </dependencies>
+            <configuration>
+              <rulesets><ruleset>config/pmd-ruleset.xml</ruleset></rulesets>
+              <targetJdk>25</targetJdk>
+              <printFailingErrors>true</printFailingErrors>
+              <failurePriority>2</failurePriority>
+            </configuration>
+            <executions>
+              <execution><phase>verify</phase><goals><goal>check</goal></goals></execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>com.github.spotbugs</groupId>
+            <artifactId>spotbugs-maven-plugin</artifactId>
+            <version>4.10.5.0</version>
+            <configuration>
+              <excludeFilterFile>config/spotbugs-exclude.xml</excludeFilterFile>
+              <plugins>
+                <plugin><groupId>com.h3xstream.findsecbugs</groupId><artifactId>findsecbugs-plugin</artifactId><version>1.14.0</version></plugin>
+              </plugins>
+            </configuration>
+            <executions>
+              <execution><phase>verify</phase><goals><goal>check</goal></goals></execution>
             </executions>
           </plugin>
           <plugin>

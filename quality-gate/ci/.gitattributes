@@ -1,2 +1,0 @@
-# Run by bash on Linux runners: keep LF on every checkout.
-* text=auto eol=lf
