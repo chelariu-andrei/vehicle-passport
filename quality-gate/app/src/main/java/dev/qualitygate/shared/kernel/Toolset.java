@@ -38,9 +38,4 @@ public record Toolset(String version, Map<String, String> versions) {
         }
         return v;
     }
-
-    /** Runner image tag for a Java version, e.g. {@code qg-runner:25-1}. */
-    public String imageTag(int javaVersion) {
-        return "qg-runner:" + javaVersion + "-" + version;
-    }
 }
